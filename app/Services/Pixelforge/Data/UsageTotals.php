@@ -2,6 +2,8 @@
 
 namespace App\Services\Pixelforge\Data;
 
+use App\Support\Money;
+
 /**
  * A day row or the grand total of a usage report. Neither carries total_tokens.
  */
@@ -32,6 +34,6 @@ final readonly class UsageTotals
 
     public function costNanodollars(): int
     {
-        return DecimalMoney::toNanodollars($this->costUsd);
+        return Money::fromDecimal($this->costUsd)->nanodollars;
     }
 }

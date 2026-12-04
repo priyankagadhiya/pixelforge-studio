@@ -2,7 +2,6 @@
 
 use App\Providers\PixelforgeServiceProvider;
 use App\Services\Pixelforge\Data\CreateGenerationRequest;
-use App\Services\Pixelforge\Data\DecimalMoney;
 use App\Services\Pixelforge\Enums\GenerationQuality;
 use App\Services\Pixelforge\Enums\GenerationSize;
 use App\Services\Pixelforge\Enums\GenerationStatus;
@@ -191,20 +190,6 @@ it('fetches usage and keeps cost as an exact string', function () {
     Http::assertSent(fn (Request $request) => str_contains($request->url(), 'start_date=2026-11-01')
         && str_contains($request->url(), 'end_date=2026-11-02'));
 });
-
-it('converts decimal dollars to nanodollars without floats', function (string $dollars, int $nano) {
-    expect(DecimalMoney::toNanodollars($dollars))->toBe($nano);
-})->with([
-    ['0.046125000', 46_125_000],
-    ['0.373875000', 373_875_000],
-    ['1', 1_000_000_000],
-    ['2.5', 2_500_000_000],
-    ['0.000000001', 1],
-]);
-
-it('rejects malformed money strings', function () {
-    DecimalMoney::toNanodollars('1.0000000001');
-})->throws(InvalidArgumentException::class);
 
 dataset('error responses', [
     'rate limited' => [429, 'rate_limit_error', 'rate_limit_exceeded', RateLimitedException::class],
