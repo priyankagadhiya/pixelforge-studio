@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Models;
+
+use App\Casts\MoneyCast;
+use App\Casts\TokenRatesCast;
+use App\Casts\TokenUsageCast;
+use App\Exceptions\InvalidStatusTransitionException;
+use App\Services\Pixelforge\Data\TokenRates;
+use App\Services\Pixelforge\Data\TokenUsage;
+use App\Services\Pixelforge\Enums\GenerationQuality;
+use App\Services\Pixelforge\Enums\GenerationSize;
+use App\Services\Pixelforge\Enums\GenerationStatus;
+use App\Support\Money;
+use Carbon\CarbonImmutable;
+use Database\Factories\GenerationFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use LogicException;
+
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property string $idempotency_key
+ * @property string|null $pixelforge_id
+ * @property GenerationStatus $status
+ * @property string $prompt
+ * @property GenerationSize $size
+ * @property GenerationQuality $quality
+ * @property list<string> $reference_images
+ * @property array<string, string> $metadata
+ * @property TokenUsage|null $usage
+ * @property TokenRates|null $rates
+ * @property Money|null $provider_cost
+ * @property Money|null $customer_charge
+ * @property string|null $failure_code
+ * @property string|null $failure_message
+ * @property string|null $image_path Permanent copy of the result PNG in our storage
+ * @property string|null $image_url Temporary signed Pixelforge link, used only to copy the PNG into our storage
+ * @property CarbonImmutable|null $image_url_expires_at When image_url stops working
+ * @property CarbonImmutable|null $submitted_at
+ * @property CarbonImmutable|null $completed_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+#[Fillable(['user_id', 'idempotency_key', 'prompt', 'size', 'quality', 'reference_images', 'metadata'])]
+class Generation extends Model
+{
+    /** @use HasFactory<GenerationFactory> */
+    use HasFactory;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'status' => 'queued',
+        'size' => '1024x1024',
+        'quality' => 'medium',
+        'reference_images' => '[]',
+        'metadata' => '[]',
+    ];
+
+    /**
+     * Set only while transitionTo() saves, so the updating guard can tell its writes apart.
+     */
+    private bool $transitioning = false;
+
+    protected static function booted(): void
+    {
+        static::creating(function (Generation $generation): void {
+            if ($generation->status !== GenerationStatus::Queued) {
+                throw InvalidStatusTransitionException::mustStartQueued($generation->status);
+            }
+        });
+
+        static::updating(function (Generation $generation): void {
+            if ($generation->isDirty('status') && ! $generation->transitioning) {
+                $original = $generation->getOriginal('status');
+
+                throw InvalidStatusTransitionException::outsideTransition(
+                    $original instanceof GenerationStatus ? $original : null,
+                    $generation->status,
+                );
+            }
+        });
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => GenerationStatus::class,
+            'size' => GenerationSize::class,
+            'quality' => GenerationQuality::class,
+            'reference_images' => 'array',
+            'metadata' => 'array',
+            'usage' => TokenUsageCast::class,
+            'rates' => TokenRatesCast::class,
+            'provider_cost' => MoneyCast::class,
+            'customer_charge' => MoneyCast::class,
+            'submitted_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'image_url_expires_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return HasMany<WebhookEvent, $this>
+     */
+    public function webhookEvents(): HasMany
+    {
+        return $this->hasMany(WebhookEvent::class);
+    }
+
+    /**
+     * The only way to change a generation's status.
+     *
+     * The current status is re-read under a row lock inside a transaction, so a stale
+     * in-memory copy or a concurrent webhook cannot slip past the rules. A move to the
+     * status already stored is a no-op: nothing is written, the attributes are ignored
+     * and false is returned. Otherwise any other attributes (usage, cost, failure...)
+     * are saved in the same write and true is returned. Moving to a final status stamps
+     * completed_at unless one is given.
+     *
+     * @param  array<string, mixed>  $attributes
+     *
+     * @throws InvalidStatusTransitionException when the rules refuse the move
+     */
+    public function transitionTo(GenerationStatus $to, array $attributes = []): bool
+    {
+        if (! $this->exists) {
+            throw new LogicException('Only a saved generation can change status.');
+        }
+
+        if (array_key_exists('status', $attributes)) {
+            throw new InvalidArgumentException('Pass the new status as the first argument, not as an attribute.');
+        }
+
+        return DB::transaction(function () use ($to, $attributes): bool {
+            $current = static::query()
+                ->whereKey($this->getKey())
+                ->lockForUpdate()
+                ->value('status');
+
+            if (! $current instanceof GenerationStatus) {
+                throw new LogicException("Generation [{$this->getKey()}] no longer exists.");
+            }
+
+            if ($current === $to) {
+                // Bring a stale in-memory status in line with the row, without writing.
+                $this->status = $current;
+                $this->syncOriginalAttribute('status');
+
+                return false;
+            }
+
+            if (! $current->canTransitionTo($to)) {
+                throw InvalidStatusTransitionException::refused($current, $to);
+            }
+
+            $this->original['status'] = $current->value;
+
+            $this->forceFill($attributes);
+            $this->status = $to;
+
+            if ($to->isFinal()) {
+                $this->completed_at ??= now();
+            }
+
+            $this->transitioning = true;
+
+            try {
+                $this->save();
+            } finally {
+                $this->transitioning = false;
+            }
+
+            return true;
+        });
+    }
+}

@@ -4,8 +4,10 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Features;
+use Laravel\Passkeys\Passkeys;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -51,6 +53,45 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('two-factor.login'));
         $response->assertSessionHas('login.id', $user->id);
         $this->assertGuest();
+    }
+
+    public function test_deleted_users_can_not_authenticate()
+    {
+        $user = User::factory()->create();
+        $user->delete();
+
+        $response = $this->post(route('login.store'), [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $this->assertGuest();
+        $response->assertSessionHasErrors('email');
+    }
+
+    public function test_deleted_users_can_not_authenticate_with_a_remember_me_cookie()
+    {
+        $user = User::factory()->create(['remember_token' => 'remember-token-value']);
+        $user->delete();
+
+        $this->assertNull(Auth::guard('web')->getProvider()->retrieveByToken($user->id, 'remember-token-value'));
+        $this->assertNull(Auth::guard('web')->getProvider()->retrieveById($user->id));
+    }
+
+    public function test_deleted_users_can_not_log_in_with_a_passkey()
+    {
+        $user = User::factory()->create();
+        $passkey = $user->passkeys()->create([
+            'name' => 'Laptop',
+            'credential_id' => 'credential-1',
+            'credential' => ['publicKey' => 'test'],
+        ]);
+
+        $this->assertTrue(Passkeys::allowsLogin(request(), $passkey->fresh()));
+
+        $user->delete();
+
+        $this->assertFalse(Passkeys::allowsLogin(request(), $passkey->fresh()));
     }
 
     public function test_users_can_not_authenticate_with_invalid_password()

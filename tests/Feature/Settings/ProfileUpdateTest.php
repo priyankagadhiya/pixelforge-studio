@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Settings;
 
+use App\Models\Generation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -119,7 +120,38 @@ class ProfileUpdateTest extends TestCase
             ->assertRedirect(route('home'));
 
         $this->assertGuest();
-        $this->assertNull($user->fresh());
+        $this->assertSoftDeleted($user);
+        $this->assertNull(User::find($user->id));
+    }
+
+    public function test_user_with_generations_can_delete_their_account_and_generations_are_kept()
+    {
+        $user = User::factory()->create();
+        $generations = Generation::factory()->count(2)->for($user)->create();
+        $succeeded = Generation::factory()->for($user)->succeeded()->create();
+
+        $response = $this
+            ->actingAs($user)
+            ->delete(route('profile.destroy'), [
+                'password' => 'password',
+            ]);
+
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('home'));
+
+        $this->assertGuest();
+        $this->assertSoftDeleted($user);
+        $this->assertSame(3, Generation::query()->where('user_id', $user->id)->count());
+
+        foreach ($generations as $generation) {
+            $this->assertModelExists($generation);
+        }
+
+        $kept = $succeeded->fresh();
+        $this->assertSame($user->id, $kept?->user_id);
+        $this->assertTrue($kept->customer_charge?->equals($succeeded->customer_charge));
+        $this->assertTrue($kept->user()->withTrashed()->first()?->is($user));
     }
 
     public function test_correct_password_must_be_provided_to_delete_account()

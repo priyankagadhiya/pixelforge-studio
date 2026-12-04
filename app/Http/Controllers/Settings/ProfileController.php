@@ -44,7 +44,7 @@ class ProfileController extends Controller
     }
 
     /**
-     * Delete the user's profile.
+     * Soft-delete the user's account and log them out. Their generations are kept.
      */
     public function destroy(ProfileDeleteRequest $request): RedirectResponse
     {
