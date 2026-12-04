@@ -21,7 +21,9 @@ return [
     'pixelforge' => [
         'api_key' => env('PIXELFORGE_API_KEY'),
         'webhook_secret' => env('PIXELFORGE_WEBHOOK_SECRET'),
-        'base_url' => env('PIXELFORGE_BASE_URL'),
+        'base_url' => env('PIXELFORGE_BASE_URL') ?: 'https://pixelforge.promptedit.dev/v1',
+        'timeout' => 15,
+        'connect_timeout' => 5,
     ],
 
     'resend' => [
