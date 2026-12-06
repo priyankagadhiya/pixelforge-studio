@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 require_once __DIR__.'/WebhookHelpers.php';
 
 beforeEach(function () {
+    fakeResultImages();
     config(['services.pixelforge.webhook_secret' => WEBHOOK_SECRET]);
     Queue::fake();
     Log::spy();

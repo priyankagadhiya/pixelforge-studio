@@ -74,6 +74,20 @@ class PixelforgeClient
     }
 
     /**
+     * The generation object as sent, for callers that apply it through the same
+     * lenient parsing as a webhook's data.object (see GenerationApplier).
+     *
+     * @throws PixelforgeException
+     */
+    public function getGenerationObject(string $id): Payload
+    {
+        return $this->send(
+            fn () => $this->http()->get('/generations/'.rawurlencode($id)),
+            fn (Payload $payload): Payload => $payload,
+        );
+    }
+
+    /**
      * Dates are UTC `YYYY-MM-DD`, inclusive. Without them the API returns the last 30 days.
      *
      * @throws PixelforgeException

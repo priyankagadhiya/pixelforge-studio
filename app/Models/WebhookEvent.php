@@ -24,8 +24,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $received_at
  * @property CarbonImmutable|null $processed_at
  * @property WebhookEventOutcome|null $outcome
+ * @property CarbonImmutable|null $reconciled_at Last time the poller looked at this unmatched event
  */
-#[Fillable(['event_id', 'type', 'generation_id', 'pixelforge_generation_id', 'payload', 'delivery_attempt', 'received_at', 'processed_at', 'outcome'])]
+#[Fillable(['event_id', 'type', 'generation_id', 'pixelforge_generation_id', 'payload', 'delivery_attempt', 'received_at', 'processed_at', 'outcome', 'reconciled_at'])]
 class WebhookEvent extends Model
 {
     /** @use HasFactory<WebhookEventFactory> */
@@ -43,6 +44,7 @@ class WebhookEvent extends Model
         return [
             'received_at' => 'datetime',
             'processed_at' => 'datetime',
+            'reconciled_at' => 'datetime',
             'outcome' => WebhookEventOutcome::class,
         ];
     }

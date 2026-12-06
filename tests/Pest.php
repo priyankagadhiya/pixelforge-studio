@@ -1,6 +1,8 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /*
@@ -16,6 +18,12 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    ->beforeEach(function () {
+        // No test may reach a real host or write to the real storage disk; fake what a test needs.
+        Http::preventStrayRequests();
+        config(['services.pixelforge.image_hosts' => ['pixelforge.promptedit.dev']]);
+        Storage::fake(config('filesystems.generation_image_disk'));
+    })
     ->in('Feature');
 
 pest()->extend(TestCase::class)

@@ -17,6 +17,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Generation Image Disk
+    |--------------------------------------------------------------------------
+    |
+    | Where result PNGs are copied to. Files are stored private; the public
+    | disk is refused. Production needs persistent object storage here.
+    |
+    */
+
+    'generation_image_disk' => env('GENERATION_IMAGE_DISK') ?: 'local',
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |

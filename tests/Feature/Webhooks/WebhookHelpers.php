@@ -6,6 +6,7 @@ use App\Models\Generation;
 use App\Models\WebhookEvent;
 use App\Services\Pixelforge\Enums\WebhookEventOutcome;
 use App\Services\Pixelforge\WebhookSignature;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -49,7 +50,7 @@ function pixelforgeObject(Generation $generation, string $status, array $overrid
         'reference_images' => $generation->reference_images,
         'metadata' => [SubmitGenerationJob::METADATA_KEY => (string) $generation->id],
         'image_url' => $succeeded ? 'https://pixelforge.promptedit.dev/files/gen.png?signature=abc' : null,
-        'image_url_expires_at' => $succeeded ? '2026-11-05T14:03:29Z' : null,
+        'image_url_expires_at' => $succeeded ? '2037-11-05T14:03:29Z' : null,
         'usage' => $succeeded ? [
             'input_text_tokens' => 12,
             'input_image_tokens' => 765,
@@ -122,4 +123,12 @@ function expectProcessed(WebhookEvent $event, WebhookEventOutcome $outcome): voi
 {
     expect($event->processed_at)->not->toBeNull()
         ->and($event->outcome)->toBe($outcome);
+}
+
+/**
+ * A succeeded generation queues the image copy; answer it from the host pixelforgeObject() uses.
+ */
+function fakeResultImages(): void
+{
+    Http::fake(['pixelforge.promptedit.dev/files/*' => Http::response("\x89PNG\r\n\x1a\nimage")]);
 }

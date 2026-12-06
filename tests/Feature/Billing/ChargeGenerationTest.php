@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Log;
 require_once __DIR__.'/../Webhooks/WebhookHelpers.php';
 
 beforeEach(function () {
+    fakeResultImages();
     Log::spy();
 });
 

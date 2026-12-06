@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 require_once __DIR__.'/WebhookHelpers.php';
 
 beforeEach(function () {
+    fakeResultImages();
     Log::spy();
 });
 
@@ -40,7 +41,7 @@ it('stores usage and the image link on success', function () {
         ->and($generation->usage?->totalTokens)->toBe(10411)
         ->and($generation->usage?->reasoningTokens)->toBe(3184)
         ->and($generation->image_url)->toBe('https://pixelforge.promptedit.dev/files/gen.png?signature=abc')
-        ->and($generation->image_url_expires_at?->toIso8601ZuluString())->toBe('2026-11-05T14:03:29Z')
+        ->and($generation->image_url_expires_at?->toIso8601ZuluString())->toBe('2037-11-05T14:03:29Z')
         ->and($generation->completed_at?->toIso8601ZuluString())->toBe('2026-11-04T14:03:29Z')
         ->and($generation->failure_code)->toBeNull();
 });
