@@ -41,8 +41,18 @@ class GenerationController extends Controller
     }
 
     /**
-     * Stream the result image to its owner: our stored copy, or until it is copied
-     * the unexpired Pixelforge link.
+     * Opening a generation from the history: owner only, then on to the generate page that follows it.
+     */
+    public function show(Generation $generation): RedirectResponse
+    {
+        Gate::authorize('view', $generation);
+
+        return redirect()->route('generations.create', ['generation' => $generation->id]);
+    }
+
+    /**
+     * Stream the result image to its owner: our stored copy, or, when there is none (not copied yet,
+     * or the file is missing), the unexpired Pixelforge link. Neither: 404.
      */
     public function image(Generation $generation): StreamedResponse|RedirectResponse
     {
@@ -51,13 +61,15 @@ class GenerationController extends Controller
         if ($generation->image_path !== null) {
             $disk = Storage::disk((string) config('filesystems.generation_image_disk'));
 
-            abort_unless($disk->exists($generation->image_path), 404);
+            if ($disk->exists($generation->image_path)) {
+                return $disk->response($generation->image_path, null, [
+                    'Content-Type' => 'image/png',
+                    'Cache-Control' => 'private, max-age=3600',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+            }
 
-            return $disk->response($generation->image_path, null, [
-                'Content-Type' => 'image/png',
-                'Cache-Control' => 'private, max-age=3600',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+            // The stored copy is gone: fall through to the temporary link, else 404.
         }
 
         $url = $generation->usableImageUrl();

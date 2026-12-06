@@ -253,14 +253,6 @@ describe('image route', function () {
         $this->get(route('generations.image', $generation))->assertRedirect(route('login'));
     });
 
-    it('is 404 when the file is missing from the disk', function () {
-        $generation = Generation::factory()->for($this->user)->succeeded()->create();
-
-        $this->actingAs($this->user)
-            ->get(route('generations.image', $generation))
-            ->assertNotFound();
-    });
-
     it('is 404 for an unknown generation', function () {
         $this->actingAs($this->user)->get('/generations/999999/image')->assertNotFound();
     });
@@ -270,6 +262,23 @@ describe('image route', function () {
         $generation->forceFill(['image_path' => null, 'image_url' => null, 'image_url_expires_at' => null])->save();
 
         $this->actingAs($this->user)->get(route('generations.image', $generation))->assertNotFound();
+    });
+
+    it('is 404, not 500, when image_path is set but the file is missing from the disk and no link is usable', function () {
+        $generation = Generation::factory()->for($this->user)->succeeded()->create();
+        $generation->forceFill(['image_url' => null, 'image_url_expires_at' => null])->save();
+
+        Storage::disk((string) config('filesystems.generation_image_disk'))->delete(imagePath($generation));
+
+        $this->actingAs($this->user)->get(route('generations.image', $generation))->assertNotFound();
+    });
+
+    it('falls back to the unexpired image_url when the stored file is missing', function () {
+        $generation = Generation::factory()->for($this->user)->succeeded()->create();
+
+        $this->actingAs($this->user)
+            ->get(route('generations.image', $generation))
+            ->assertRedirect($generation->image_url);
     });
 
     it('falls back to the unexpired image_url while image_path is null', function () {
