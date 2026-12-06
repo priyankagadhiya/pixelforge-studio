@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Pixelforge\Enums\WebhookEventOutcome;
 use App\Services\Pixelforge\Enums\WebhookEventType;
 use Carbon\CarbonImmutable;
 use Database\Factories\WebhookEventFactory;
@@ -19,10 +20,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $generation_id
  * @property string|null $pixelforge_generation_id
  * @property string $payload
+ * @property int|null $delivery_attempt
  * @property CarbonImmutable $received_at
  * @property CarbonImmutable|null $processed_at
+ * @property WebhookEventOutcome|null $outcome
  */
-#[Fillable(['event_id', 'type', 'generation_id', 'pixelforge_generation_id', 'payload', 'received_at', 'processed_at'])]
+#[Fillable(['event_id', 'type', 'generation_id', 'pixelforge_generation_id', 'payload', 'delivery_attempt', 'received_at', 'processed_at', 'outcome'])]
 class WebhookEvent extends Model
 {
     /** @use HasFactory<WebhookEventFactory> */
@@ -40,6 +43,7 @@ class WebhookEvent extends Model
         return [
             'received_at' => 'datetime',
             'processed_at' => 'datetime',
+            'outcome' => WebhookEventOutcome::class,
         ];
     }
 

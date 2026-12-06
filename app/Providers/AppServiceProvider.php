@@ -55,10 +55,16 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Per-user limit on generation submissions, kept under Pixelforge's
      * 60 requests per minute for the whole account.
+     *
+     * The webhook limit is per IP and generous: it only stops floods, since a
+     * burst of real deliveries (retries, duplicates) must never be turned away.
      */
     protected function configureRateLimiting(): void
     {
         RateLimiter::for('generations', fn (Request $request): Limit => Limit::perMinute(10)
             ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        RateLimiter::for('pixelforge-webhooks', fn (Request $request): Limit => Limit::perMinute(600)
+            ->by((string) $request->ip()));
     }
 }
