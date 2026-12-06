@@ -2,7 +2,7 @@
 
 namespace Database\Factories;
 
-use App\Billing\PriceCalculator;
+use App\Billing\ChargeGeneration;
 use App\Models\Generation;
 use App\Models\User;
 use App\Services\Pixelforge\Data\TokenRates;
@@ -12,6 +12,7 @@ use App\Services\Pixelforge\Enums\GenerationSize;
 use App\Services\Pixelforge\Enums\GenerationStatus;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Every generation is inserted as queued; the status states walk it forward
@@ -58,7 +59,10 @@ class GenerationFactory extends Factory
         });
     }
 
-    public function succeeded(): static
+    /**
+     * Succeeded with usage, but not charged yet.
+     */
+    public function uncharged(): static
     {
         return $this->submitted()->afterCreating(function (Generation $generation): void {
             $usage = new TokenUsage(
@@ -69,17 +73,25 @@ class GenerationFactory extends Factory
                 totalTokens: 1708,
             );
 
-            $calculator = new PriceCalculator;
-            $cost = $calculator->providerCost($usage, $generation->rates ?? new TokenRates('5.00', '10.00', '40.00', '12.50'));
-
             $this->advance($generation, GenerationStatus::Succeeded, [
                 'usage' => $usage,
-                'provider_cost' => $cost,
-                'customer_charge' => $calculator->charge($cost),
                 'image_path' => "generations/{$generation->idempotency_key}.png",
                 'image_url' => "https://pixelforge.promptedit.dev/files/{$generation->pixelforge_id}.png?expires=86400&signature=".Str::random(64),
                 'image_url_expires_at' => now()->addDay(),
             ]);
+        });
+    }
+
+    /**
+     * Succeeded and charged through ChargeGeneration. A generation that cannot be
+     * priced throws instead of being left unbilled.
+     */
+    public function succeeded(): static
+    {
+        return $this->uncharged()->afterCreating(function (Generation $generation): void {
+            if (! app(ChargeGeneration::class)->handle($generation)) {
+                throw new LogicException("Generation [{$generation->id}] could not be charged: {$generation->pricing_error}");
+            }
         });
     }
 

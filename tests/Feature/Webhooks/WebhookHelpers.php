@@ -1,7 +1,10 @@
 <?php
 
+use App\Jobs\ProcessWebhookEventJob;
 use App\Jobs\SubmitGenerationJob;
 use App\Models\Generation;
+use App\Models\WebhookEvent;
+use App\Services\Pixelforge\Enums\WebhookEventOutcome;
 use App\Services\Pixelforge\WebhookSignature;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -94,4 +97,29 @@ function postWebhook(array|string $body, string|false|null $signature = false, i
     }
 
     return test()->call('POST', '/webhooks/pixelforge', server: $server, content: $raw);
+}
+
+/**
+ * Stores an event the way the endpoint does and runs its job.
+ *
+ * @param  array<string, mixed>  $body
+ */
+function processWebhook(array $body): WebhookEvent
+{
+    $event = WebhookEvent::factory()->create([
+        'event_id' => $body['id'],
+        'type' => $body['type'],
+        'pixelforge_generation_id' => $body['data']['object']['id'] ?? null,
+        'payload' => json_encode($body, JSON_THROW_ON_ERROR),
+    ]);
+
+    (new ProcessWebhookEventJob($event))->handle();
+
+    return $event->refresh();
+}
+
+function expectProcessed(WebhookEvent $event, WebhookEventOutcome $outcome): void
+{
+    expect($event->processed_at)->not->toBeNull()
+        ->and($event->outcome)->toBe($outcome);
 }

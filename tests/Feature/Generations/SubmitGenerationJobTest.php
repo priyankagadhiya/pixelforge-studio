@@ -104,7 +104,7 @@ function expectRejected(Generation $generation, string $code): void
         ->and($generation->failure_message)->not->toBeEmpty()
         ->and($generation->pixelforge_id)->toBeNull()
         ->and($generation->provider_cost)->toBeNull()
-        ->and($generation->customer_charge)->toBeNull();
+        ->and($generation->charge)->toBeNull();
 }
 
 it('submits the generation with its idempotency key and our id in metadata', function () {

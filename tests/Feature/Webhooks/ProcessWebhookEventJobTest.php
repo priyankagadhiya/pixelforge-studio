@@ -16,31 +16,6 @@ beforeEach(function () {
     Log::spy();
 });
 
-/**
- * Stores an event the way the endpoint does and runs its job.
- *
- * @param  array<string, mixed>  $body
- */
-function processWebhook(array $body): WebhookEvent
-{
-    $event = WebhookEvent::factory()->create([
-        'event_id' => $body['id'],
-        'type' => $body['type'],
-        'pixelforge_generation_id' => $body['data']['object']['id'] ?? null,
-        'payload' => json_encode($body, JSON_THROW_ON_ERROR),
-    ]);
-
-    (new ProcessWebhookEventJob($event))->handle();
-
-    return $event->refresh();
-}
-
-function expectProcessed(WebhookEvent $event, WebhookEventOutcome $outcome): void
-{
-    expect($event->processed_at)->not->toBeNull()
-        ->and($event->outcome)->toBe($outcome);
-}
-
 it('moves a queued generation to processing', function () {
     $generation = Generation::factory()->submitted()->create();
     expect($generation->status)->toBe(GenerationStatus::Queued);
@@ -95,7 +70,7 @@ it('stores the error and never bills a failed generation', function () {
         ->and($generation->failure_message)->toBe('Something went wrong on our side.')
         ->and($generation->usage)->toBeNull()
         ->and($generation->provider_cost)->toBeNull()
-        ->and($generation->customer_charge)->toBeNull();
+        ->and($generation->charge)->toBeNull();
 });
 
 it('keeps a succeeded generation when a late processing event arrives', function () {
@@ -261,8 +236,8 @@ it('records an unbilled loss when a failed row succeeds at Pixelforge', function
         ->and($generation->usage?->totalTokens)->toBe(10411)
         ->and($generation->rates?->reasoningTokens)->toBe('12.500000000')
         ->and($generation->image_url)->toBeNull()
-        ->and($generation->provider_cost)->toBeNull()
-        ->and($generation->customer_charge)->toBeNull();
+        ->and($generation->provider_cost?->toDecimal())->toBe('0.305510000')
+        ->and($generation->charge)->toBeNull();
 
     Log::shouldHaveReceived('log')->withArgs(fn (string $level, string $message) => $level === 'warning'
         && str_contains($message, 'unbilled loss'))->once();
@@ -369,7 +344,7 @@ it('fails the generation even when the failed event has missing or bad rates', f
         ->and($generation->failure_code)->toBe('generation_failed')
         ->and($generation->rates)->toBeNull()
         ->and($generation->provider_cost)->toBeNull()
-        ->and($generation->customer_charge)->toBeNull();
+        ->and($generation->charge)->toBeNull();
 
     Log::shouldHaveReceived('log')->withArgs(fn (string $level, string $message) => $level === 'warning'
         && str_contains($message, 'unusable rates'))->once();

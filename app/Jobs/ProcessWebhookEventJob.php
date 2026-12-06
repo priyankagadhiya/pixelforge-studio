@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Billing\ChargeGeneration;
 use App\Exceptions\InvalidStatusTransitionException;
 use App\Models\Generation;
 use App\Models\WebhookEvent;
@@ -202,10 +203,11 @@ class ProcessWebhookEventJob implements ShouldQueue
     /**
      * Billing hook. Called inside the transaction, and only when transitionTo()
      * actually moved the generation to succeeded, so at most once per generation.
+     * ChargeGeneration guards against a second charge on its own as well.
      */
     protected function charge(Generation $generation): void
     {
-        // TODO: Charge the user here; runs only on a real transition to succeeded.
+        app(ChargeGeneration::class)->handle($generation);
     }
 
     /**
@@ -269,23 +271,31 @@ class ProcessWebhookEventJob implements ShouldQueue
      * Pixelforge finished a generation we had already given up on (for example
      * submission_failed after timeouts, when the create call had in fact gone
      * through). Pixelforge bills us for it; we never bill the user for a failed
-     * generation. Keep the usage so the cost can be recorded, and leave the
-     * status alone.
+     * generation. Keep the usage, record the provider cost (never a charge),
+     * and leave the status alone. Usage and cost are written once: a repeat
+     * event keeps the first ones, so the cost always matches the stored usage.
      */
     private function recordUnbilledLoss(WebhookEvent $event, Generation $generation, Payload $object): WebhookEventOutcome
     {
         $usage = TokenUsage::fromPayload($object->child('usage'));
 
-        $generation->forceFill(['usage' => $usage, ...$this->missingRates($generation, $object)]);
+        if ($generation->usage === null) {
+            $generation->usage = $usage;
+        } else {
+            $usage = $generation->usage;
+        }
+
+        $generation->forceFill($this->missingRates($generation, $object));
         $generation->save();
 
-        // TODO: Record the provider cost of this unbilled loss.
+        app(ChargeGeneration::class)->recordUnbilledLoss($generation);
 
         $this->log($event, 'warning', 'Pixelforge succeeded a generation we had already failed; unbilled loss.', [
             'generation_id' => $generation->id,
             'pixelforge_id' => $generation->pixelforge_id,
             'failure_code' => $generation->failure_code,
             'total_tokens' => $usage->totalTokens,
+            'provider_cost' => $generation->provider_cost?->toDecimal(),
         ]);
 
         return WebhookEventOutcome::UnbilledLoss;

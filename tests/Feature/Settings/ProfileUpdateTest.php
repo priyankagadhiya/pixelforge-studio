@@ -150,7 +150,7 @@ class ProfileUpdateTest extends TestCase
 
         $kept = $succeeded->fresh();
         $this->assertSame($user->id, $kept?->user_id);
-        $this->assertTrue($kept->customer_charge?->equals($succeeded->customer_charge));
+        $this->assertTrue($kept->charge?->equals($succeeded->charge));
         $this->assertTrue($kept->user()->withTrashed()->first()?->is($user));
     }
 

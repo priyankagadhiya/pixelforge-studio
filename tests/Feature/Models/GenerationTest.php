@@ -8,7 +8,6 @@ use App\Services\Pixelforge\Data\TokenUsage;
 use App\Services\Pixelforge\Enums\GenerationQuality;
 use App\Services\Pixelforge\Enums\GenerationSize;
 use App\Services\Pixelforge\Enums\GenerationStatus;
-use App\Support\Money;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -221,20 +220,22 @@ describe('unique constraints', function () {
 });
 
 describe('casts', function () {
-    it('round-trips nanodollar amounts exactly', function (int $nanodollars) {
+    it('reads nanodollar amounts back exactly as Money', function (int $nanodollars) {
         $generation = Generation::factory()->create();
         $generation->forceFill([
-            'provider_cost' => Money::ofNanodollars($nanodollars),
-            'customer_charge' => Money::ofNanodollars($nanodollars),
+            'provider_cost_nanodollars' => $nanodollars,
+            'markup_nanodollars' => $nanodollars,
+            'charge_nanodollars' => $nanodollars,
         ])->save();
 
         $fresh = $generation->fresh();
-        $raw = DB::table('generations')->where('id', $generation->id)->first(['provider_cost', 'customer_charge']);
+        $raw = DB::table('generations')->where('id', $generation->id)->first(['provider_cost_nanodollars', 'charge_nanodollars']);
 
         expect($fresh?->provider_cost?->nanodollars)->toBe($nanodollars)
-            ->and($fresh?->customer_charge?->nanodollars)->toBe($nanodollars)
-            ->and((string) $raw?->provider_cost)->toBe((string) $nanodollars)
-            ->and((string) $raw?->customer_charge)->toBe((string) $nanodollars);
+            ->and($fresh?->markup?->nanodollars)->toBe($nanodollars)
+            ->and($fresh?->charge?->nanodollars)->toBe($nanodollars)
+            ->and((string) $raw?->provider_cost_nanodollars)->toBe((string) $nanodollars)
+            ->and((string) $raw?->charge_nanodollars)->toBe((string) $nanodollars);
     })->with([
         'zero' => 0,
         'one nanodollar' => 1,
@@ -247,7 +248,9 @@ describe('casts', function () {
         $generation = Generation::factory()->create()->fresh();
 
         expect($generation?->provider_cost)->toBeNull()
-            ->and($generation?->customer_charge)->toBeNull();
+            ->and($generation?->markup)->toBeNull()
+            ->and($generation?->charge)->toBeNull()
+            ->and($generation?->charged_at)->toBeNull();
     });
 
     it('stores the costs a succeeded generation was charged', function () {
@@ -255,7 +258,9 @@ describe('casts', function () {
 
         // 12 × $5 + 1056 × $40 + 640 × $12.50 per 1M tokens.
         expect($generation?->provider_cost?->toDecimal())->toBe('0.050300000')
-            ->and($generation?->customer_charge?->toDecimal())->toBe('0.062875000');
+            ->and($generation?->markup?->toDecimal())->toBe('0.012575000')
+            ->and($generation?->charge?->toDecimal())->toBe('0.062875000')
+            ->and($generation?->charged_at)->not->toBeNull();
     });
 
     it('round-trips token usage', function () {
@@ -283,11 +288,6 @@ describe('casts', function () {
 
         expect($generation?->usage)->toBeNull()
             ->and($generation?->rates)->toBeNull();
-    });
-
-    it('rejects a plain integer where money is expected', function () {
-        expect(fn () => Generation::factory()->create()->forceFill(['provider_cost' => 100]))
-            ->toThrow(InvalidArgumentException::class, 'Money instance');
     });
 
     it('casts options and defaults', function () {

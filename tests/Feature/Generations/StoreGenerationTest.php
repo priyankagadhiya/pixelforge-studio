@@ -94,7 +94,7 @@ it('rejects invalid submissions', function (array $data, string $field) {
     'reference image not a URL' => [validSubmission(['reference_images' => ['not a url']]), 'reference_images.0'],
     'reference image with another scheme' => [validSubmission(['reference_images' => ['ftp://example.com/a.png']]), 'reference_images.0'],
     'unknown field' => [validSubmission(['metadata' => ['a' => 'b']]), 'metadata'],
-    'billing field' => [validSubmission(['customer_charge' => 0]), 'customer_charge'],
+    'billing field' => [validSubmission(['charge_nanodollars' => 0]), 'charge_nanodollars'],
 ]);
 
 it('accepts a prompt of exactly 4000 characters', function () {

@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Casts\MoneyCast;
 use App\Casts\TokenRatesCast;
 use App\Casts\TokenUsageCast;
 use App\Exceptions\InvalidStatusTransitionException;
@@ -15,6 +14,7 @@ use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Database\Factories\GenerationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,8 +36,15 @@ use LogicException;
  * @property array<string, string> $metadata
  * @property TokenUsage|null $usage
  * @property TokenRates|null $rates
- * @property Money|null $provider_cost
- * @property Money|null $customer_charge
+ * @property int|null $provider_cost_nanodollars What Pixelforge bills us; also set for an unbilled loss
+ * @property int|null $markup_nanodollars
+ * @property int|null $charge_nanodollars What the user pays: provider cost + markup
+ * @property CarbonImmutable|null $charged_at
+ * @property CarbonImmutable|null $pricing_failed_at Set when the cost could not be worked out; left unbilled
+ * @property string|null $pricing_error
+ * @property-read Money|null $provider_cost
+ * @property-read Money|null $markup
+ * @property-read Money|null $charge
  * @property string|null $failure_code
  * @property string|null $failure_message
  * @property string|null $image_path Permanent copy of the result PNG in our storage
@@ -105,12 +112,46 @@ class Generation extends Model
             'metadata' => 'array',
             'usage' => TokenUsageCast::class,
             'rates' => TokenRatesCast::class,
-            'provider_cost' => MoneyCast::class,
-            'customer_charge' => MoneyCast::class,
+            'provider_cost_nanodollars' => 'integer',
+            'markup_nanodollars' => 'integer',
+            'charge_nanodollars' => 'integer',
+            'charged_at' => 'datetime',
+            'pricing_failed_at' => 'datetime',
             'submitted_at' => 'datetime',
             'completed_at' => 'datetime',
             'image_url_expires_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Amounts are written only by ChargeGeneration, so these are read-only.
+     *
+     * @return Attribute<Money|null, never>
+     */
+    protected function providerCost(): Attribute
+    {
+        return Attribute::get(fn (): ?Money => self::money($this->provider_cost_nanodollars));
+    }
+
+    /**
+     * @return Attribute<Money|null, never>
+     */
+    protected function markup(): Attribute
+    {
+        return Attribute::get(fn (): ?Money => self::money($this->markup_nanodollars));
+    }
+
+    /**
+     * @return Attribute<Money|null, never>
+     */
+    protected function charge(): Attribute
+    {
+        return Attribute::get(fn (): ?Money => self::money($this->charge_nanodollars));
+    }
+
+    private static function money(?int $nanodollars): ?Money
+    {
+        return $nanodollars === null ? null : Money::ofNanodollars($nanodollars);
     }
 
     /**
