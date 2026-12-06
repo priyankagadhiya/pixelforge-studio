@@ -3,14 +3,90 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreGenerationRequest;
+use App\Http\Resources\GenerationResource;
 use App\Jobs\SubmitGenerationJob;
 use App\Models\Generation;
+use App\Services\Pixelforge\Enums\GenerationQuality;
+use App\Services\Pixelforge\Enums\GenerationSize;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GenerationController extends Controller
 {
+    /**
+     * The generate page. ?generation=<id> picks the generation to follow; the prop
+     * is null for an unknown id or one that belongs to someone else. Polling
+     * reloads only that prop, so nothing else is rebuilt every few seconds.
+     */
+    public function create(Request $request): Response
+    {
+        return Inertia::render('Generate', [
+            'options' => [
+                'sizes' => array_column(GenerationSize::cases(), 'value'),
+                'qualities' => array_column(GenerationQuality::cases(), 'value'),
+                'default_size' => GenerationSize::Square->value,
+                'default_quality' => GenerationQuality::Medium->value,
+                'prompt_max_length' => StoreGenerationRequest::PROMPT_MAX_LENGTH,
+                'reference_images_max' => StoreGenerationRequest::REFERENCE_IMAGES_MAX,
+                'reference_image_max_length' => StoreGenerationRequest::REFERENCE_IMAGE_MAX_LENGTH,
+            ],
+            'generation' => fn (): ?array => $this->followed($request),
+        ]);
+    }
+
+    /**
+     * Stream the result image to its owner: our stored copy, or until it is copied
+     * the unexpired Pixelforge link.
+     */
+    public function image(Generation $generation): StreamedResponse|RedirectResponse
+    {
+        Gate::authorize('view', $generation);
+
+        if ($generation->image_path !== null) {
+            $disk = Storage::disk((string) config('filesystems.generation_image_disk'));
+
+            abort_unless($disk->exists($generation->image_path), 404);
+
+            return $disk->response($generation->image_path, null, [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'private, max-age=3600',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        $url = $generation->usableImageUrl();
+
+        abort_if($url === null, 404);
+
+        // The signed link is short-lived and personal, so nothing may cache this redirect.
+        return redirect()->away($url)->withHeaders([
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function followed(Request $request): ?array
+    {
+        $id = $request->integer('generation');
+
+        if ($id < 1) {
+            return null;
+        }
+
+        $generation = $request->user()->generations()->find($id);
+
+        return $generation === null ? null : GenerationResource::make($generation)->resolve($request);
+    }
+
     /**
      * Queue a new generation and hand it to Pixelforge in the background.
      *

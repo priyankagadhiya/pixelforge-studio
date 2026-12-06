@@ -7,6 +7,7 @@ use App\Services\Pixelforge\Enums\GenerationStatus;
 use App\Services\Pixelforge\Exceptions\ConnectionFailedException;
 use App\Services\Pixelforge\Exceptions\RetryAfterException;
 use App\Services\Pixelforge\PixelforgeClient;
+use App\Support\ImageHosts;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -266,36 +267,7 @@ class CopyGenerationImageJob implements ShouldBeUnique, ShouldQueue
 
     private function isAllowedUrl(string $url): bool
     {
-        $parts = parse_url($url);
-
-        if (($parts['scheme'] ?? null) !== 'https' || ! isset($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
-            return false;
-        }
-
-        foreach ($this->allowedHosts() as $host) {
-            if (strcasecmp($host, $parts['host']) === 0) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function allowedHosts(): array
-    {
-        /** @var list<string> $hosts */
-        $hosts = config('services.pixelforge.image_hosts');
-
-        if ($hosts !== []) {
-            return $hosts;
-        }
-
-        $base = parse_url((string) config('services.pixelforge.base_url'), PHP_URL_HOST);
-
-        return is_string($base) ? [$base] : [];
+        return ImageHosts::permits($url);
     }
 
     private function resolve(string $current, string $location): string

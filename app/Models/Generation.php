@@ -10,6 +10,7 @@ use App\Services\Pixelforge\Data\TokenUsage;
 use App\Services\Pixelforge\Enums\GenerationQuality;
 use App\Services\Pixelforge\Enums\GenerationSize;
 use App\Services\Pixelforge\Enums\GenerationStatus;
+use App\Support\ImageHosts;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Database\Factories\GenerationFactory;
@@ -147,6 +148,18 @@ class Generation extends Model
     protected function charge(): Attribute
     {
         return Attribute::get(fn (): ?Money => self::money($this->charge_nanodollars));
+    }
+
+    /**
+     * The temporary Pixelforge link, only while it has not expired and points at an allowed host.
+     */
+    public function usableImageUrl(): ?string
+    {
+        if ($this->image_url === null || $this->image_url_expires_at === null || ! $this->image_url_expires_at->isFuture()) {
+            return null;
+        }
+
+        return ImageHosts::permits($this->image_url) ? $this->image_url : null;
     }
 
     private static function money(?int $nanodollars): ?Money

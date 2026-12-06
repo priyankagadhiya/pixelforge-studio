@@ -17,6 +17,12 @@ class StoreGenerationRequest extends FormRequest
      */
     public const array FIELDS = ['prompt', 'size', 'quality', 'reference_images'];
 
+    public const int PROMPT_MAX_LENGTH = 4000;
+
+    public const int REFERENCE_IMAGES_MAX = 4;
+
+    public const int REFERENCE_IMAGE_MAX_LENGTH = 2048;
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -25,11 +31,11 @@ class StoreGenerationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'prompt' => ['required', 'string', 'max:4000'],
+            'prompt' => ['required', 'string', 'max:'.self::PROMPT_MAX_LENGTH],
             'size' => ['sometimes', 'string', Rule::enum(GenerationSize::class)],
             'quality' => ['sometimes', 'string', Rule::enum(GenerationQuality::class)],
-            'reference_images' => ['sometimes', 'array', 'list', 'max:4'],
-            'reference_images.*' => ['required', 'string', 'max:2048', 'url:http,https'],
+            'reference_images' => ['sometimes', 'array', 'list', 'max:'.self::REFERENCE_IMAGES_MAX],
+            'reference_images.*' => ['required', 'string', 'max:'.self::REFERENCE_IMAGE_MAX_LENGTH, 'url:http,https'],
         ];
     }
 

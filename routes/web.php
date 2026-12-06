@@ -8,6 +8,11 @@ Route::inertia('/', 'Welcome')->name('home');
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
 
+    Route::get('generate', [GenerationController::class, 'create'])->name('generations.create');
+
+    Route::get('generations/{generation}/image', [GenerationController::class, 'image'])
+        ->name('generations.image');
+
     Route::post('generations', [GenerationController::class, 'store'])
         ->middleware('throttle:generations')
         ->name('generations.store');
