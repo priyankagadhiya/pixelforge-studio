@@ -19,6 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // The app only receives traffic through Laravel Cloud's load balancer, so its forwarded
+        // headers are trusted: HTTPS URLs and the per-IP webhook limit need the real scheme and client IP.
+        $middleware->trustProxies(at: '*');
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(append: [
