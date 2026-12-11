@@ -66,14 +66,16 @@ it('gives every generation its own idempotency key', function () {
     expect(Generation::pluck('idempotency_key')->unique())->toHaveCount(2);
 });
 
-it('requires a verified user', function () {
+it('requires a logged-in user, not a verified one', function () {
     $this->post(route('generations.store'), validSubmission())->assertRedirect(route('login'));
+
+    expect(Generation::count())->toBe(0);
 
     $this->actingAs(User::factory()->unverified()->create())
         ->post(route('generations.store'), validSubmission())
-        ->assertRedirect(route('verification.notice'));
+        ->assertRedirect();
 
-    expect(Generation::count())->toBe(0);
+    expect(Generation::count())->toBe(1);
 });
 
 it('rejects invalid submissions', function (array $data, string $field) {
