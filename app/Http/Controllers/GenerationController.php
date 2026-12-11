@@ -2,6 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Billing\Balance;
+use App\Billing\CreditSummary;
+use App\Billing\EstimateCharge;
+use App\Billing\Exceptions\InsufficientCreditException;
+use App\Billing\Ledger;
 use App\Http\Requests\StoreGenerationRequest;
 use App\Http\Resources\GenerationResource;
 use App\Jobs\SubmitGenerationJob;
@@ -13,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -24,7 +30,7 @@ class GenerationController extends Controller
      * is null for an unknown id or one that belongs to someone else. Polling
      * reloads only that prop, so nothing else is rebuilt every few seconds.
      */
-    public function create(Request $request): Response
+    public function create(Request $request, CreditSummary $credit): Response
     {
         return Inertia::render('Generate', [
             'options' => [
@@ -36,6 +42,7 @@ class GenerationController extends Controller
                 'reference_images_max' => StoreGenerationRequest::REFERENCE_IMAGES_MAX,
                 'reference_image_max_length' => StoreGenerationRequest::REFERENCE_IMAGE_MAX_LENGTH,
             ],
+            'credit' => fn (): array => $credit->forGeneratePage($request->user()),
             'generation' => fn (): ?array => $this->followed($request),
         ]);
     }
@@ -104,13 +111,36 @@ class GenerationController extends Controller
      *
      * The idempotency key is minted here, once, and stored on the row, so every
      * retry of the job sends the same key and can never create or bill a duplicate.
+     * The estimated charge is held against the user's credit first; without enough
+     * available credit nothing is created.
      */
-    public function store(StoreGenerationRequest $request): RedirectResponse
+    public function store(StoreGenerationRequest $request, Ledger $ledger, EstimateCharge $estimates): RedirectResponse
     {
-        $generation = $request->user()->generations()->create([
-            ...$request->safe()->only(StoreGenerationRequest::FIELDS),
-            'idempotency_key' => (string) Str::uuid(),
-        ]);
+        $user = $request->user();
+        $fields = $request->safe()->only(StoreGenerationRequest::FIELDS);
+
+        // Same defaults as the model, so the estimate is for what will really be sent.
+        $estimate = $estimates->charge(
+            GenerationSize::tryFrom((string) ($fields['size'] ?? '')) ?? GenerationSize::Square,
+            GenerationQuality::tryFrom((string) ($fields['quality'] ?? '')) ?? GenerationQuality::Medium,
+            count($fields['reference_images'] ?? []),
+        );
+
+        try {
+            // The check against the available credit, the generation and its hold are one
+            // transaction under the user's row lock, so two quick submits cannot overdraw.
+            $generation = $ledger->withHold($user, $estimate, fn (): Generation => $user->generations()->create([
+                ...$fields,
+                'idempotency_key' => (string) Str::uuid(),
+            ]));
+        } catch (InsufficientCreditException $e) {
+            throw ValidationException::withMessages([
+                'credit' => __('Not enough credit: this generation can cost up to :needed and you have :available available.', [
+                    'needed' => $e->needed->format(),
+                    'available' => Balance::format($e->balance->available()),
+                ]),
+            ]);
+        }
 
         SubmitGenerationJob::dispatch($generation)->afterCommit();
 

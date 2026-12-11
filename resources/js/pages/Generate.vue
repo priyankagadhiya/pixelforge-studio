@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Head, router, usePoll } from '@inertiajs/vue3';
+import { Form, Head, Link, router, usePoll } from '@inertiajs/vue3';
 import type {
     FormDataConvertible,
     HttpExceptionResponse,
@@ -12,11 +12,13 @@ import ReferenceImagesField from '@/components/ReferenceImagesField.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { index as credits } from '@/routes/credits';
 import { create } from '@/routes/generations';
-import type { GenerateOptions, Generation } from '@/types';
+import type { GenerateCredit, GenerateOptions, Generation } from '@/types';
 
 const props = defineProps<{
     options: GenerateOptions;
+    credit: GenerateCredit;
     generation?: Generation | null;
 }>();
 
@@ -36,6 +38,20 @@ const selectClass =
 
 const prompt = ref('');
 const references = ref<string[]>([]);
+const size = ref(props.options.default_size);
+const quality = ref(props.options.default_quality);
+
+// The server worked out every estimate and whether it fits; the browser only picks one.
+const estimate = computed(() => {
+    const count = Math.min(
+        references.value.filter((url) => url.trim() !== '').length,
+        props.options.reference_images_max,
+    );
+
+    return props.credit.estimates[size.value]?.[quality.value]?.[count];
+});
+
+const affordable = computed(() => estimate.value?.affordable ?? false);
 
 const promptLeft = computed(
     () => props.options.prompt_max_length - prompt.value.length,
@@ -115,6 +131,16 @@ const active = computed(
 );
 
 watch(active, (isActive) => (isActive ? start() : stop()), { immediate: true });
+
+// A finished generation settles the balance, so refresh it once the status is final.
+watch(
+    () => props.generation?.status,
+    (status, previous) => {
+        if (previous && status !== previous && !active.value) {
+            router.reload({ only: ['credit'] });
+        }
+    },
+);
 </script>
 
 <template>
@@ -125,6 +151,34 @@ watch(active, (isActive) => (isActive ? start() : stop()), { immediate: true });
             title="Generate an image"
             description="Describe what you want to see. You are only charged for images that are created."
         />
+
+        <div
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 text-sm"
+            data-test="credit-summary"
+        >
+            <p>
+                <span class="text-muted-foreground">Credit available</span>
+                <strong
+                    class="ml-2 text-base"
+                    :class="credit.owed ? 'text-destructive' : ''"
+                    data-test="credit-available"
+                    >{{ credit.available }}</strong
+                >
+                <span
+                    v-if="credit.owed"
+                    class="ml-2 text-destructive"
+                    data-test="credit-owed"
+                    >(you owe {{ credit.balance.replace('-', '') }})</span
+                >
+            </p>
+            <Link
+                :href="credits()"
+                class="font-medium underline underline-offset-4"
+                data-test="buy-credits-link"
+            >
+                Buy credits
+            </Link>
+        </div>
 
         <Form
             v-bind="GenerationController.store.form()"
@@ -170,7 +224,7 @@ watch(active, (isActive) => (isActive ? start() : stop()), { immediate: true });
                         id="size"
                         name="size"
                         :class="selectClass"
-                        :value="options.default_size"
+                        v-model="size"
                     >
                         <option
                             v-for="size in options.sizes"
@@ -189,7 +243,7 @@ watch(active, (isActive) => (isActive ? start() : stop()), { immediate: true });
                         id="quality"
                         name="quality"
                         :class="selectClass"
-                        :value="options.default_quality"
+                        v-model="quality"
                     >
                         <option
                             v-for="quality in options.qualities"
@@ -211,13 +265,42 @@ watch(active, (isActive) => (isActive ? start() : stop()), { immediate: true });
                 :errors="errors"
             />
 
-            <Button
-                type="submit"
-                :disabled="processing || retryIn > 0"
-                data-test="generate-button"
-            >
-                Generate
-            </Button>
+            <div class="space-y-3">
+                <p class="text-sm" data-test="estimate">
+                    <span class="text-muted-foreground"
+                        >This can cost up to</span
+                    >
+                    <strong class="ml-1">{{ estimate?.charge }}</strong>
+                    <span class="text-muted-foreground">
+                        and you are only charged for the actual cost.</span
+                    >
+                </p>
+
+                <p
+                    v-if="!affordable"
+                    class="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm"
+                    role="alert"
+                    data-test="not-enough-credit"
+                >
+                    Not enough credit for this size and quality.
+                    <Link
+                        :href="credits()"
+                        class="font-medium underline underline-offset-4"
+                    >
+                        Buy credits
+                    </Link>
+                    or choose a smaller option.
+                </p>
+                <InputError :message="errors.credit" data-test="credit-error" />
+
+                <Button
+                    type="submit"
+                    :disabled="processing || retryIn > 0 || !affordable"
+                    data-test="generate-button"
+                >
+                    Generate
+                </Button>
+            </div>
         </Form>
 
         <GenerationStatusCard v-if="generation" :generation="generation" />

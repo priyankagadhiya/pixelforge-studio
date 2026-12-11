@@ -5,6 +5,7 @@ namespace App\Billing;
 use App\Models\Generation;
 use App\Services\Pixelforge\Enums\GenerationStatus;
 use App\Support\Money;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -20,13 +21,17 @@ use Throwable;
  * model or a caller without the lock still cannot charge a generation twice or
  * charge one that is not succeeded.
  *
+ * The charge also lands in the user's ledger, and the hold made at submit (if there
+ * is one) is released, in the same transaction as the amounts. A generation without a
+ * hold is charged all the same.
+ *
  * Pricing errors are caught here and never rethrown, so the status change they
  * follow still commits. Anything else (a database error) propagates and rolls
  * the caller's transaction back.
  */
 final class ChargeGeneration
 {
-    public function __construct(private readonly PriceCalculator $calculator) {}
+    public function __construct(private readonly PriceCalculator $calculator, private readonly Ledger $ledger) {}
 
     /**
      * Charge a generation that has just moved to succeeded.
@@ -52,14 +57,23 @@ final class ChargeGeneration
             return false;
         }
 
-        $charged = $this->writeUncharged($generation, GenerationStatus::Succeeded, [
-            'provider_cost_nanodollars' => $cost->nanodollars,
-            'markup_nanodollars' => $markup->nanodollars,
-            'charge_nanodollars' => $charge->nanodollars,
-            'charged_at' => now(),
-            'pricing_failed_at' => null,
-            'pricing_error' => null,
-        ]);
+        // The amounts, the ledger charge and the release of the hold commit together or not at all.
+        $charged = DB::transaction(function () use ($generation, $cost, $markup, $charge): bool {
+            $written = $this->writeUncharged($generation, GenerationStatus::Succeeded, [
+                'provider_cost_nanodollars' => $cost->nanodollars,
+                'markup_nanodollars' => $markup->nanodollars,
+                'charge_nanodollars' => $charge->nanodollars,
+                'charged_at' => now(),
+                'pricing_failed_at' => null,
+                'pricing_error' => null,
+            ]);
+
+            if ($written) {
+                $this->ledger->charge($generation, $charge);
+            }
+
+            return $written;
+        });
 
         if (! $charged) {
             Log::warning('Generation was already charged; not charging it again.', ['generation_id' => $generation->id]);

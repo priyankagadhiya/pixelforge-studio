@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Billing\Ledger;
 use App\Casts\TokenRatesCast;
 use App\Casts\TokenUsageCast;
 use App\Exceptions\InvalidStatusTransitionException;
@@ -176,6 +177,14 @@ class Generation extends Model
     }
 
     /**
+     * @return HasMany<LedgerEntry, $this>
+     */
+    public function ledgerEntries(): HasMany
+    {
+        return $this->hasMany(LedgerEntry::class);
+    }
+
+    /**
      * @return HasMany<WebhookEvent, $this>
      */
     public function webhookEvents(): HasMany
@@ -191,7 +200,7 @@ class Generation extends Model
      * status already stored is a no-op: nothing is written, the attributes are ignored
      * and false is returned. Otherwise any other attributes (usage, cost, failure...)
      * are saved in the same write and true is returned. Moving to a final status stamps
-     * completed_at unless one is given.
+     * completed_at unless one is given. Moving to failed also releases the credit held for it.
      *
      * @param  array<string, mixed>  $attributes
      *
@@ -244,6 +253,12 @@ class Generation extends Model
                 $this->save();
             } finally {
                 $this->transitioning = false;
+            }
+
+            // A generation that failed is never charged, so what was held for it goes back,
+            // in this transaction. The row is locked above, then the ledger locks the user.
+            if ($to === GenerationStatus::Failed) {
+                app(Ledger::class)->release($this);
             }
 
             return true;

@@ -64,6 +64,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('generations', fn (Request $request): Limit => Limit::perMinute(10)
             ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
+        // Fake purchases hand out credit that is spent on a real Pixelforge account.
+        RateLimiter::for('credit-purchases', fn (Request $request): Limit => Limit::perMinute((int) config('billing.purchase.per_minute'))
+            ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         RateLimiter::for('pixelforge-webhooks', fn (Request $request): Limit => Limit::perMinute(600)
             ->by((string) $request->ip()));
     }

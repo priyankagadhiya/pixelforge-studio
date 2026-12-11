@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import {
     BookOpen,
+    Coins,
     FolderGit2,
     History,
     LayoutGrid,
@@ -21,6 +22,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as credits } from '@/routes/credits';
 import { create as generate, index as history } from '@/routes/generations';
 import type { NavItem } from '@/types';
 
@@ -39,6 +41,11 @@ const mainNavItems: NavItem[] = [
         title: 'History',
         href: history(),
         icon: History,
+    },
+    {
+        title: 'Credits',
+        href: credits(),
+        icon: Coins,
     },
 ];
 

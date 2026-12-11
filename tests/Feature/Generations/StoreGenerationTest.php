@@ -12,7 +12,7 @@ use Inertia\Support\SessionKey;
 
 beforeEach(function () {
     Queue::fake();
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->withCredit('50')->create();
 });
 
 function validSubmission(array $overrides = []): array
@@ -71,7 +71,7 @@ it('requires a logged-in user, not a verified one', function () {
 
     expect(Generation::count())->toBe(0);
 
-    $this->actingAs(User::factory()->unverified()->create())
+    $this->actingAs(User::factory()->withCredit('50')->unverified()->create())
         ->post(route('generations.store'), validSubmission())
         ->assertRedirect();
 
@@ -114,7 +114,7 @@ it('rate-limits submissions per user', function () {
 
     $this->actingAs($this->user)->post(route('generations.store'), validSubmission())->assertTooManyRequests();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->withCredit('50')->create())
         ->post(route('generations.store'), validSubmission())
         ->assertRedirect();
 

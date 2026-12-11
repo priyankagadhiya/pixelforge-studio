@@ -2,8 +2,13 @@
 
 namespace Database\Factories;
 
+use App\Billing\BillingSettings;
+use App\Billing\Ledger;
 use App\Models\User;
+use App\Support\Money;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -16,6 +21,62 @@ class UserFactory extends Factory
      * The current password being used by the factory.
      */
     protected static ?string $password;
+
+    /**
+     * Whether created users get the starting credit, like a registered account.
+     */
+    private bool $credited = true;
+
+    /**
+     * Created users get the starting credit like a registered account, unless withoutCredit().
+     * Done here, not in configure(), so it sees the final state of the factory.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function create($attributes = [], ?Model $parent = null)
+    {
+        $created = parent::create($attributes, $parent);
+
+        if ($this->credited) {
+            foreach (Collection::wrap($created) as $user) {
+                app(Ledger::class)->grant($user, app(BillingSettings::class)->startingBalance(), "signup-grant:{$user->id}");
+            }
+        }
+
+        return $created;
+    }
+
+    /**
+     * A user with no credit at all: no starting grant, balance zero.
+     */
+    public function withoutCredit(): static
+    {
+        $factory = $this->newInstance();
+        $factory->credited = false;
+
+        return $factory;
+    }
+
+    /**
+     * Extra credit on top of whatever the user starts with.
+     */
+    public function withCredit(string $dollars): static
+    {
+        return $this->afterCreating(function (User $user) use ($dollars): void {
+            app(Ledger::class)->grant($user, Money::fromDecimal($dollars), "test-credit:{$user->id}");
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    protected function newInstance(array $arguments = [])
+    {
+        $factory = parent::newInstance($arguments);
+        $factory->credited = $this->credited;
+
+        return $factory;
+    }
 
     /**
      * Define the model's default state.

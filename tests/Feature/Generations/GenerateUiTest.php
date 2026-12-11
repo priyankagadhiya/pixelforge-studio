@@ -14,7 +14,7 @@ const RESOURCE_FIELDS = [
 ];
 
 beforeEach(function () {
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->withCredit('50')->create();
 });
 
 function imagePath(Generation $generation): string
