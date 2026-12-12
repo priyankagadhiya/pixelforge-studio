@@ -26,6 +26,15 @@ it('shows the landing page to signed-in users', function () {
             ->has('auth.user'));
 });
 
+it('offers log in and register to guests and generate to signed-in users', function () {
+    $source = (string) file_get_contents(resource_path('js/pages/Welcome.vue'));
+
+    expect($source)->toContain('v-if="page.props.auth.user"')
+        ->and($source)->toContain('<Link :href="generate()">Generate</Link>')
+        ->and($source)->toContain('<Link :href="login()">Log in</Link>')
+        ->and($source)->toContain('<Link :href="register()">Register</Link>');
+});
+
 it('has no starter kit or external links', function () {
     $source = (string) file_get_contents(resource_path('js/pages/Welcome.vue'));
 
