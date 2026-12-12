@@ -2,14 +2,16 @@
 
 /*
  * Dollar amounts here are exact decimal strings (never floats); App\Billing\BillingSettings
- * turns them into Money. A blank environment value falls back to the default.
+ * turns them into Money. Each env() default is the value in .env.example. A key that is
+ * present but empty (KEY=) is read as an empty string, not as the default, so leave the key
+ * out or give it a value.
  */
 return [
 
     /*
     | What a new account starts with. Also what a reviewer can spend before buying demo credits.
     */
-    'starting_balance' => env('BILLING_STARTING_BALANCE') ?: '0.10',
+    'starting_balance' => env('BILLING_STARTING_BALANCE', '0.10'),
 
     /*
     | Demo credits. Nothing is paid for them: the purchase only writes a ledger entry,
@@ -17,7 +19,7 @@ return [
     */
     'purchase' => [
         'packs' => ['0.05', '0.10', '0.25'],
-        'daily_cap' => env('BILLING_DAILY_PURCHASE_CAP') ?: '0.50',
+        'daily_cap' => env('BILLING_DAILY_PURCHASE_CAP', '0.50'),
         'window_hours' => 24,
         'per_minute' => 5,
     ],

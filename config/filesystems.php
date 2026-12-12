@@ -25,7 +25,7 @@ return [
     |
     */
 
-    'generation_image_disk' => env('GENERATION_IMAGE_DISK') ?: 'local',
+    'generation_image_disk' => env('GENERATION_IMAGE_DISK', 'local'),
 
     /*
     |--------------------------------------------------------------------------
