@@ -31,7 +31,9 @@ use Throwable;
  *
  * Downloads are limited to https links on the configured image hosts (redirects
  * included, each hop checked), capped in size and checked for the PNG signature.
- * Those refusals are logged and not retried. Server errors and connection
+ * Those refusals are logged and not retried, and the link is dropped (as for a lost
+ * image) so the reconciliation poller does not queue the same refusal every minute.
+ * Server errors and connection
  * failures are retried with backoff. The API key is never sent to the link.
  */
 class CopyGenerationImageJob implements ShouldBeUnique, ShouldQueue
@@ -104,6 +106,8 @@ class CopyGenerationImageJob implements ShouldBeUnique, ShouldQueue
             }
         } catch (ImageRefused $e) {
             Log::error('Generation image refused; not stored.', ['generation_id' => $generation->id, 'reason' => $e->getMessage()]);
+
+            $this->dropLink($generation);
 
             return;
         }
@@ -257,6 +261,15 @@ class CopyGenerationImageJob implements ShouldBeUnique, ShouldQueue
             'expired_at' => $generation->image_url_expires_at?->toIso8601ZuluString(),
         ]);
 
+        $this->dropLink($generation);
+    }
+
+    /**
+     * Forget a link that cannot be used. The poller only queues copies for rows that still
+     * have one, so a dead or refused link is never queued again and cannot fill its batch.
+     */
+    private function dropLink(Generation $generation): void
+    {
         Generation::query()->whereKey($generation->id)->whereNull('image_path')->update(['image_url' => null]);
     }
 

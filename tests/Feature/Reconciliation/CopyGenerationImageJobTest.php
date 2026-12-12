@@ -184,6 +184,29 @@ describe('refusals', function () {
         'truncated signature' => "\x89PNG\r\n",
     ]);
 
+    it('drops the link of a refused image, so it is not tried again', function (string $case) {
+        match ($case) {
+            'host not allowed' => $this->generation->forceFill(['image_url' => 'https://evil.example/x.png'])->save(),
+            'not a PNG' => Http::fake([IMAGE_URL => Http::response('<html>nope</html>')]),
+            'too many redirects' => Http::fake(['pixelforge.test/*' => Http::response('', 302, ['Location' => '/files/loop.png'])]),
+        };
+
+        copyImage($this->generation);
+
+        expect($this->generation->refresh()->image_url)->toBeNull()
+            ->and($this->generation->image_path)->toBeNull();
+    })->with(['host not allowed', 'not a PNG', 'too many redirects']);
+
+    it('keeps the link when a refusal raced a successful copy', function () {
+        Http::fake([IMAGE_URL => Http::response('<html>nope</html>')]);
+        $this->generation->forceFill(['image_path' => null])->save();
+        Generation::query()->whereKey($this->generation->id)->update(['image_path' => $this->path]);
+
+        copyImage($this->generation);
+
+        expect($this->generation->refresh()->image_url)->toBe(IMAGE_URL);
+    });
+
     it('refuses to store on a public disk', function (string $disk) {
         config(['filesystems.generation_image_disk' => $disk]);
         Storage::fake($disk);

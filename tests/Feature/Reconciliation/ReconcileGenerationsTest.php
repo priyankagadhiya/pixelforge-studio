@@ -429,6 +429,60 @@ it('queues an image copy for a succeeded generation without a stored image', fun
     Queue::assertPushed(CopyGenerationImageJob::class, fn (CopyGenerationImageJob $job) => $job->generation->is($generation));
 });
 
+/**
+ * A succeeded generation whose image link points at a host that is not allowed, so copying it is refused.
+ */
+function refusedImageGeneration(): Generation
+{
+    $generation = Generation::factory()->succeeded()->create();
+    $generation->forceFill(['image_path' => null, 'image_url' => 'https://evil.example/x.png', 'image_url_expires_at' => now()->addHour()])->save();
+
+    return $generation;
+}
+
+function runQueuedImageCopies(): void
+{
+    foreach (Queue::pushed(CopyGenerationImageJob::class) as $job) {
+        $job->handle(new PixelforgeClient(RECONCILE_BASE, 'pf_test_secret_key'));
+    }
+
+    Queue::fake();
+}
+
+it('does not queue a refused image again on the next run', function () {
+    $generation = refusedImageGeneration();
+
+    expect(reconcile()['images_queued'])->toBe(1);
+
+    runQueuedImageCopies();
+
+    expect($generation->refresh()->image_url)->toBeNull()
+        ->and(reconcile()['images_queued'])->toBe(0);
+
+    Queue::assertNothingPushed();
+});
+
+it('does not let refused images starve the copies behind them', function () {
+    config(['services.pixelforge.reconcile.image_batch_size' => 2]);
+
+    $refused = [refusedImageGeneration(), refusedImageGeneration()];
+    $good = Generation::factory()->succeeded()->create();
+    $good->forceFill(['image_path' => null])->save();
+
+    // The first run fills the batch with the two refused rows, which are then dropped.
+    expect(reconcile()['images_queued'])->toBe(2);
+    runQueuedImageCopies();
+
+    // The next run reaches the good row instead of the refused ones again.
+    expect(reconcile()['images_queued'])->toBe(1);
+    Queue::assertPushed(CopyGenerationImageJob::class, 1);
+    Queue::assertPushed(CopyGenerationImageJob::class, fn (CopyGenerationImageJob $job) => $job->generation->is($good));
+
+    foreach ($refused as $generation) {
+        expect($generation->refresh()->image_url)->toBeNull();
+    }
+});
+
 it('queues the image copy in the same run that applied the success', function () {
     $generation = stuckGeneration();
     fakePixelforge([$generation->pixelforge_id => pixelforgeObject($generation, 'succeeded', [
