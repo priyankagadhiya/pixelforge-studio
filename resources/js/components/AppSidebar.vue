@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { Coins, History, Sparkles } from '@lucide/vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import { ChartColumn, Coins, History, Sparkles } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
@@ -13,11 +13,16 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { report } from '@/routes/admin';
 import { index as credits } from '@/routes/credits';
 import { create as generate, index as history } from '@/routes/generations';
 import type { NavItem } from '@/types';
+import { computed } from 'vue';
 
-const mainNavItems: NavItem[] = [
+const page = usePage();
+
+// Only a hint: the server answers 404 to anyone who is not an admin.
+const mainNavItems = computed<NavItem[]>(() => [
     {
         title: 'Generate',
         href: generate(),
@@ -33,7 +38,10 @@ const mainNavItems: NavItem[] = [
         href: credits(),
         icon: Coins,
     },
-];
+    ...(page.props.auth.user?.is_admin
+        ? [{ title: 'Admin report', href: report(), icon: ChartColumn }]
+        : []),
+]);
 </script>
 
 <template>

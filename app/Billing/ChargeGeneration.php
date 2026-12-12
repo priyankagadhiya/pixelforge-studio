@@ -48,9 +48,7 @@ final class ChargeGeneration
         }
 
         try {
-            $cost = $this->providerCost($generation);
-            $markup = $this->calculator->markup($cost);
-            $charge = $cost->plus($markup);
+            [$cost, $markup, $charge] = $this->price($generation);
         } catch (InvalidArgumentException|OverflowException $e) {
             $this->recordPricingFailure($generation, GenerationStatus::Succeeded, $e);
 
@@ -92,9 +90,26 @@ final class ChargeGeneration
     }
 
     /**
+     * What a generation would be charged, from its stored usage and rates. Writes nothing.
+     *
+     * @return array{Money, Money, Money} provider cost, markup, charge
+     *
+     * @throws InvalidArgumentException when usage or rates are missing or give a fractional nanodollar
+     * @throws OverflowException when an amount does not fit in an integer
+     */
+    public function price(Generation $generation): array
+    {
+        $cost = $this->providerCost($generation);
+        $markup = $this->calculator->markup($cost);
+
+        return [$cost, $markup, $cost->plus($markup)];
+    }
+
+    /**
      * Store what Pixelforge billed us for a generation we had already failed.
      * The user is never charged for it, so only the provider cost is written,
-     * and only once: a cost already stored is never replaced.
+     * and only once: a cost already stored is never replaced. A successful write
+     * also clears an earlier pricing failure, like handle() does.
      */
     public function recordUnbilledLoss(Generation $generation): void
     {
@@ -112,6 +127,8 @@ final class ChargeGeneration
 
         $this->writeUncharged($generation, GenerationStatus::Failed, [
             'provider_cost_nanodollars' => $cost->nanodollars,
+            'pricing_failed_at' => null,
+            'pricing_error' => null,
         ], costless: true);
     }
 

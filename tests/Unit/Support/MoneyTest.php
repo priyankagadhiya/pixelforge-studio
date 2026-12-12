@@ -96,3 +96,26 @@ it('refuses to subtract below zero', function () {
 it('refuses to overflow on addition', function () {
     Money::ofNanodollars(PHP_INT_MAX)->plus(Money::ofNanodollars(1));
 })->throws(OverflowException::class);
+
+describe('formatSigned', function () {
+    it('shows a minus sign for a negative amount', function () {
+        expect(Money::formatSigned(-250_000_000))->toBe('-$0.25')
+            ->and(Money::formatSigned(-1))->toBe('-$0.000000001')
+            ->and(Money::formatSigned(-1_234_500_000_000))->toBe('-$1,234.50');
+    });
+
+    it('shows zero without a sign', function () {
+        expect(Money::formatSigned(0))->toBe('$0.00')
+            ->and(Money::formatSigned(0, explicitPlus: true))->toBe('$0.00');
+    });
+
+    it('formats a positive amount like Money::format, with a plus on request', function () {
+        expect(Money::formatSigned(373_875_000))->toBe(Money::ofNanodollars(373_875_000)->format())
+            ->and(Money::formatSigned(373_875_000, explicitPlus: true))->toBe('+$0.373875');
+    });
+
+    it('does not overflow at the ends of the integer range', function () {
+        expect(Money::formatSigned(PHP_INT_MIN))->toBe('-$9,223,372,036.854775808')
+            ->and(Money::formatSigned(PHP_INT_MAX))->toBe('$9,223,372,036.854775807');
+    });
+});

@@ -16,6 +16,8 @@ use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Database\Factories\GenerationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -149,6 +151,36 @@ class Generation extends Model
     protected function charge(): Attribute
     {
         return Attribute::get(fn (): ?Money => self::money($this->charge_nanodollars));
+    }
+
+    /**
+     * Generations whose cost could not be worked out and that are still waiting for it:
+     * succeeded and not charged, or failed (an unbilled loss) with no provider cost stored.
+     *
+     * @param  Builder<Generation>  $query
+     */
+    #[Scope]
+    protected function awaitingPricing(Builder $query): void
+    {
+        $query->whereNotNull('pricing_failed_at')
+            ->where(fn (Builder $inner) => $inner
+                ->where(fn (Builder $succeeded) => $succeeded
+                    ->where('status', GenerationStatus::Succeeded)
+                    ->whereNull('charged_at'))
+                ->orWhere(fn (Builder $failed) => $failed
+                    ->where('status', GenerationStatus::Failed)
+                    ->whereNull('provider_cost_nanodollars')));
+    }
+
+    /**
+     * What Pixelforge billed us for a generation we had already failed.
+     *
+     * @param  Builder<Generation>  $query
+     */
+    #[Scope]
+    protected function unbilledLoss(Builder $query): void
+    {
+        $query->where('status', GenerationStatus::Failed)->whereNotNull('provider_cost_nanodollars');
     }
 
     /**

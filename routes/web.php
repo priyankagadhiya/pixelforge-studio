@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\CreditController;
 use App\Http\Controllers\GenerationController;
 use App\Http\Controllers\GenerationHistoryController;
@@ -27,6 +28,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('generations', [GenerationController::class, 'store'])
         ->middleware('throttle:generations')
         ->name('generations.store');
+});
+
+Route::middleware('admin')->group(function () {
+    Route::get('admin/report', ReportController::class)->name('admin.report');
 });
 
 require __DIR__.'/settings.php';

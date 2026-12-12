@@ -78,10 +78,34 @@ final readonly class Money
      */
     public function format(): string
     {
-        [$whole, $fraction] = explode('.', $this->toDecimal());
+        return self::render((string) $this->nanodollars);
+    }
 
-        $fraction = rtrim($fraction, '0');
-        $fraction = str_pad($fraction, 2, '0');
+    /**
+     * A signed amount for display, such as a margin or a difference ("-$0.25", "$0.00").
+     * Money itself is never negative, so this works on raw nanodollars. The digits are
+     * handled as a string, so PHP_INT_MIN cannot overflow the way abs() would.
+     * With $explicitPlus a positive amount is shown as "+$0.25".
+     */
+    public static function formatSigned(int $nanodollars, bool $explicitPlus = false): string
+    {
+        $formatted = self::render(ltrim((string) $nanodollars, '-'));
+
+        return match (true) {
+            $nanodollars < 0 => '-'.$formatted,
+            $nanodollars > 0 && $explicitPlus => '+'.$formatted,
+            default => $formatted,
+        };
+    }
+
+    /**
+     * @param  string  $digits  a non-negative integer number of nanodollars
+     */
+    private static function render(string $digits): string
+    {
+        $digits = str_pad($digits, self::SCALE + 1, '0', STR_PAD_LEFT);
+        $whole = substr($digits, 0, -self::SCALE);
+        $fraction = str_pad(rtrim(substr($digits, -self::SCALE), '0'), 2, '0');
 
         return '$'.number_format((int) $whole).'.'.$fraction;
     }

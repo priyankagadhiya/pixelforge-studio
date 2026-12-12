@@ -34,6 +34,7 @@ use LogicException;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
+ * @property bool $is_admin Set only by the admin:grant and admin:revoke commands; not fillable
  * @property int $balance_nanodollars Written only by App\Billing\Ledger
  * @property int $held_nanodollars Written only by App\Billing\Ledger
  */
@@ -84,6 +85,7 @@ class User extends Authenticatable implements PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'is_admin' => 'boolean',
             'balance_nanodollars' => 'integer',
             'held_nanodollars' => 'integer',
         ];
