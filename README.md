@@ -33,6 +33,7 @@ git clone https://github.com/priyankagadhiya/pixelforge-studio.git
 cd pixelforge-studio
 composer install
 npm install
+npm run build
 cp .env.example .env
 php artisan key:generate
 ```
@@ -134,9 +135,11 @@ php artisan generations:reprice --generation=12 --generation=13
 composer lint        # Pint, fixes in place
 composer analyse     # Larastan
 composer test        # Pest, on MySQL (pixelforge_studio_testing)
+npm run build        # generates the route files that the type check needs
 composer ci:check    # npm run check, npm run types:check, Pint --test, Larastan, Pest
-npm run build
 ```
+
+`composer ci:check` needs the generated route files from `npm run build`; without them the type check fails with "Cannot find module '@/routes/...'".
 
 CI (`.github/workflows/tests.yml`) starts a MySQL 8.4 service and runs `composer setup` and `composer ci:check`.
 
