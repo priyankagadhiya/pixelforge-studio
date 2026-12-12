@@ -21,6 +21,30 @@ function ledgerSum(string ...$types): int
     return (int) DB::table('ledger_entries')->whereIn('type', $types)->sum('amount_nanodollars');
 }
 
+/**
+ * A displayed amount ("$1,234.50", "-$0.25") back to integer nanodollars, without floats.
+ */
+function nano(string $formatted): int
+{
+    $negative = str_starts_with($formatted, '-');
+    $nanodollars = Money::fromDecimal(str_replace(['-', '$', ','], '', $formatted))->nanodollars;
+
+    return $negative ? -$nanodollars : $nanodollars;
+}
+
+/**
+ * @param  array<int, array<string, mixed>>  $rows
+ */
+function sumColumn(array $rows, string $key): int
+{
+    return array_sum(array_map(fn (array $row): int => nano($row[$key]), $rows));
+}
+
+function moveCredit(User $user, string $type, mixed $at): void
+{
+    DB::table('ledger_entries')->where('user_id', $user->id)->where('type', $type)->update(['created_at' => $at]);
+}
+
 describe('totals', function () {
     it('matches the ledger for revenue, credit and holds', function () {
         $user = User::factory()->create();
@@ -186,6 +210,189 @@ describe('problems', function () {
         test()->actingAs($this->admin)->get(route('admin.report'))->assertInertia(fn (Assert $page) => $page
             ->where('problems.unmatched_events.count', 1)
             ->where('problems.unmatched_events.rows.0.event_id', $event->event_id));
+    });
+});
+
+describe('per user', function () {
+    function usersProp(array $query = []): array
+    {
+        $page = null;
+
+        test()->actingAs(test()->admin)->get(route('admin.report', $query))->assertOk()
+            ->assertInertia(function (Assert $assert) use (&$page) {
+                $page = $assert->toArray()['props'];
+            });
+
+        return $page;
+    }
+
+    it('has one row per user with the figures of the daily rules', function () {
+        $ann = User::factory()->create(['email' => 'ann@example.test']);
+        $bob = User::factory()->create(['email' => 'bob@example.test']);
+        $charged = Generation::factory()->for($ann)->succeeded()->create();
+        Generation::factory()->for($ann)->failed()->create();
+        Generation::factory()->for($bob)->processing()->create();
+        app(Ledger::class)->purchase($ann, Money::fromDecimal('0.25'), 'pack-ann');
+
+        $props = usersProp();
+        $rows = collect($props['users']['rows'])->keyBy('email');
+
+        expect($props['users']['count'])->toBe(3)
+            ->and($rows['ann@example.test']['generations'])->toBe(['queued' => 0, 'processing' => 0, 'succeeded' => 1, 'failed' => 1])
+            ->and($rows['ann@example.test']['provider_cost'])->toBe(Money::ofNanodollars((int) $charged->provider_cost_nanodollars)->format())
+            ->and($rows['ann@example.test']['revenue'])->toBe(Money::ofNanodollars((int) $charged->charge_nanodollars)->format())
+            ->and($rows['ann@example.test']['margin'])->toBe(Money::ofNanodollars((int) $charged->markup_nanodollars)->format())
+            ->and($rows['ann@example.test']['credit_granted'])->toBe('$0.10')
+            ->and($rows['ann@example.test']['credit_purchased'])->toBe('$0.25')
+            ->and($rows['ann@example.test']['balance'])->toBe(Money::formatSigned((int) $ann->refresh()->balance_nanodollars))
+            ->and($rows['ann@example.test']['held'])->toBe('$0.00')
+            ->and($rows['bob@example.test']['generations']['processing'])->toBe(1)
+            ->and($rows['bob@example.test']['revenue'])->toBe('$0.00');
+    });
+
+    it('shows the held credit and a negative balance', function () {
+        $user = User::factory()->create(['email' => 'held@example.test']);
+        app(Ledger::class)->withHold($user, Money::ofNanodollars(10_000_000), fn () => Generation::factory()->submitted()->for($user)->create());
+        DB::table('users')->where('id', $user->id)->update(['balance_nanodollars' => -250_000_000]);
+
+        $row = collect(usersProp()['users']['rows'])->firstWhere('email', 'held@example.test');
+
+        expect($row['held'])->toBe('$0.01')
+            ->and($row['balance'])->toBe('-$0.25')
+            ->and($row['balance_negative'])->toBeTrue();
+    });
+
+    it('orders by revenue, highest first', function () {
+        $low = User::factory()->create(['email' => 'low@example.test']);
+        $high = User::factory()->create(['email' => 'high@example.test']);
+        $none = User::factory()->create(['email' => 'none@example.test']);
+        Generation::factory()->for($low)->succeeded()->create();
+        Generation::factory()->for($high)->succeeded()->count(3)->create();
+
+        // No revenue ties are broken by user id: the admin of this test was created first.
+        expect(array_column(usersProp()['users']['rows'], 'email'))->toBe(['high@example.test', 'low@example.test', $this->admin->email, 'none@example.test']);
+    });
+
+    it('includes a soft-deleted user and marks it', function () {
+        $gone = User::factory()->create(['email' => 'gone@example.test']);
+        Generation::factory()->for($gone)->succeeded()->create();
+        $gone->delete();
+
+        $row = collect(usersProp()['users']['rows'])->firstWhere('email', 'gone@example.test');
+
+        expect($row)->not->toBeNull()
+            ->and($row['deleted'])->toBeTrue()
+            ->and($row['generations']['succeeded'])->toBe(1);
+    });
+
+    it('leaves out users with nothing in the range, and what falls outside it', function () {
+        $quiet = User::factory()->create(['email' => 'quiet@example.test']);
+        moveCredit($quiet, 'grant', now()->subDays(40));
+
+        $active = User::factory()->create(['email' => 'active@example.test']);
+        $old = Generation::factory()->for($active)->succeeded()->create();
+        $stamp = now()->subDays(40);
+        setDates($old, ['created_at' => $stamp, 'charged_at' => $stamp, 'completed_at' => $stamp]);
+        moveCredit($active, 'grant', now()->subDays(40));
+
+        $props = usersProp();
+
+        expect(array_column($props['users']['rows'], 'email'))->not->toContain('quiet@example.test', 'active@example.test');
+
+        // The same user is there once the range reaches back.
+        $wide = usersProp(['from' => now()->subDays(60)->format('Y-m-d'), 'to' => now()->format('Y-m-d')]);
+
+        expect(array_column($wide['users']['rows'], 'email'))->toContain('quiet@example.test', 'active@example.test');
+    });
+
+    it('uses the charge day for money and the ledger day for credit', function () {
+        $user = User::factory()->create(['email' => 'days@example.test']);
+        $generation = Generation::factory()->for($user)->succeeded()->create();
+        // Created long ago, charged inside the range.
+        setDates($generation, ['created_at' => now()->subDays(50)]);
+        // Granted inside the range, from the factory; a purchase long ago.
+        app(Ledger::class)->purchase($user, Money::fromDecimal('0.25'), 'old-pack');
+        moveCredit($user, 'purchase', now()->subDays(50));
+
+        $row = collect(usersProp()['users']['rows'])->firstWhere('email', 'days@example.test');
+
+        expect($row['revenue'])->toBe(Money::ofNanodollars((int) $generation->charge_nanodollars)->format())
+            ->and($row['generations']['succeeded'])->toBe(0)
+            ->and($row['credit_granted'])->toBe('$0.10')
+            ->and($row['credit_purchased'])->toBe('$0.00');
+    });
+
+    it('adds up to the daily Total row', function () {
+        foreach (range(1, 4) as $i) {
+            $user = User::factory()->create();
+            Generation::factory()->for($user)->succeeded()->count($i)->create();
+            Generation::factory()->for($user)->failed()->create();
+            app(Ledger::class)->purchase($user, Money::fromDecimal('0.05'), "pack-{$i}");
+        }
+
+        $loss = unbilledLoss();
+        $unfinished = Generation::factory()->processing()->create();
+
+        $props = usersProp();
+        $rows = $props['users']['rows'];
+        $total = $props['total'];
+
+        expect($props['users']['count'])->toBe(count($rows))
+            ->and(sumColumn($rows, 'provider_cost'))->toBe(nano($total['provider_cost']))
+            ->and(sumColumn($rows, 'revenue'))->toBe(nano($total['revenue']))
+            ->and(sumColumn($rows, 'margin'))->toBe(nano($total['margin']))
+            ->and(sumColumn($rows, 'credit_granted'))->toBe(nano($total['credit_granted']))
+            ->and(sumColumn($rows, 'credit_purchased'))->toBe(nano($total['credit_purchased']));
+
+        foreach (['queued', 'processing', 'succeeded', 'failed'] as $status) {
+            expect(array_sum(array_map(fn (array $row): int => $row['generations'][$status], $rows)))->toBe($total['generations'][$status]);
+        }
+
+        expect(sumColumn($rows, 'provider_cost'))->toBeGreaterThan(0)
+            ->and($loss->provider_cost_nanodollars)->toBeGreaterThan(0)
+            ->and($unfinished->status->value)->toBe('processing');
+    });
+
+    it('caps the rows at the limit but counts every user', function () {
+        config(['admin.user_list_limit' => 2]);
+
+        foreach (range(1, 3) as $i) {
+            Generation::factory()->for(User::factory()->create(['email' => "user{$i}@example.test"]))->succeeded()->count($i)->create();
+        }
+
+        $users = usersProp()['users'];
+
+        expect($users['count'])->toBe(4)
+            ->and($users['limit'])->toBe(2)
+            ->and(array_column($users['rows'], 'email'))->toBe(['user3@example.test', 'user2@example.test']);
+    });
+
+    it('does not run more queries with more users', function () {
+        $queries = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            test()->actingAs($this->admin)->get(route('admin.report'))->assertOk();
+            $count = count(DB::getQueryLog());
+            DB::disableQueryLog();
+
+            return $count;
+        };
+
+        Generation::factory()->for(User::factory()->create())->succeeded()->create();
+        $few = $queries();
+
+        foreach (range(1, 5) as $ignored) {
+            $user = User::factory()->create();
+            Generation::factory()->for($user)->succeeded()->create();
+            Generation::factory()->for($user)->failed()->create();
+            app(Ledger::class)->purchase($user, Money::fromDecimal('0.05'), 'pack-'.$user->id);
+        }
+
+        expect($queries())->toBe($few);
+    });
+
+    it('stays behind the admin check', function () {
+        $this->actingAs(User::factory()->create())->get(route('admin.report'))->assertNotFound();
     });
 });
 

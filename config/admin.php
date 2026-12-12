@@ -23,6 +23,11 @@ return [
     'problem_list_limit' => 50,
 
     /*
+    | Rows shown in the per-user section, highest revenue first. The user count is always exact.
+    */
+    'user_list_limit' => 100,
+
+    /*
     | The GET /usage answer is cached per date range; a failed call is not cached as an
     | answer but makes the page leave Pixelforge alone for at least this long (or for the
     | Retry-After, if that is longer).

@@ -5,13 +5,19 @@ import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { report } from '@/routes/admin';
-import type { AdminProblems, Reconciliation, ReportRow } from '@/types';
+import type {
+    AdminProblems,
+    Reconciliation,
+    ReportRow,
+    ReportUsers,
+} from '@/types';
 
 const props = defineProps<{
     range: { from: string; to: string };
     days: ReportRow[];
     total: ReportRow;
     open_holds: { open: string; users: string; matches: boolean };
+    users: ReportUsers;
     problems: AdminProblems;
     reconciliation?: Reconciliation;
 }>();
@@ -330,6 +336,97 @@ const problemCards = [
                     differs from the {{ open_holds.users }} held on user
                     accounts
                 </span>
+            </p>
+        </section>
+
+        <section class="space-y-3" data-test="users">
+            <h2 class="text-lg font-medium">Per user</h2>
+            <p class="text-sm text-muted-foreground" data-test="users-count">
+                {{ users.count }} user(s) with activity in this range<template
+                    v-if="users.count > users.rows.length"
+                    >, showing the {{ users.rows.length }} with the most
+                    revenue</template
+                >.
+            </p>
+            <p
+                v-if="users.rows.length === 0"
+                class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground"
+            >
+                No activity in this range.
+            </p>
+            <div v-else class="overflow-x-auto rounded-lg border">
+                <table class="w-full text-sm tabular-nums">
+                    <thead class="bg-muted/50 text-left">
+                        <tr>
+                            <th class="p-2">Email</th>
+                            <th class="p-2">Queued</th>
+                            <th class="p-2">Processing</th>
+                            <th class="p-2">Succeeded</th>
+                            <th class="p-2">Failed</th>
+                            <th class="p-2">Provider cost</th>
+                            <th class="p-2">Revenue</th>
+                            <th class="p-2">Margin</th>
+                            <th class="p-2">Credit granted</th>
+                            <th class="p-2">Credit purchased</th>
+                            <th class="p-2">Balance</th>
+                            <th class="p-2">Held</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="user in users.rows"
+                            :key="user.id"
+                            class="border-t"
+                            data-test="user-row"
+                        >
+                            <td class="p-2">
+                                {{ user.email }}
+                                <span
+                                    v-if="user.deleted"
+                                    class="text-xs text-muted-foreground"
+                                    >(deleted)</span
+                                >
+                            </td>
+                            <td class="p-2">{{ user.generations.queued }}</td>
+                            <td class="p-2">
+                                {{ user.generations.processing }}
+                            </td>
+                            <td class="p-2">
+                                {{ user.generations.succeeded }}
+                            </td>
+                            <td class="p-2">{{ user.generations.failed }}</td>
+                            <td class="p-2">{{ user.provider_cost }}</td>
+                            <td class="p-2">{{ user.revenue }}</td>
+                            <td
+                                class="p-2"
+                                :class="
+                                    user.margin_negative
+                                        ? 'text-destructive'
+                                        : ''
+                                "
+                            >
+                                {{ user.margin }}
+                            </td>
+                            <td class="p-2">{{ user.credit_granted }}</td>
+                            <td class="p-2">{{ user.credit_purchased }}</td>
+                            <td
+                                class="p-2"
+                                :class="
+                                    user.balance_negative
+                                        ? 'text-destructive'
+                                        : ''
+                                "
+                            >
+                                {{ user.balance }}
+                            </td>
+                            <td class="p-2">{{ user.held }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-xs text-muted-foreground">
+                Same day rules as the table above. Balance and held are the
+                current figures, not for the range.
             </p>
         </section>
 

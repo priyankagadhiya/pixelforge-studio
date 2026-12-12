@@ -53,6 +53,98 @@ class AdminReport
     }
 
     /**
+     * One row per user with generations or ledger credit in the range, highest revenue first.
+     * The day rules are the daily table's, so the rows add up to its Total row (when no row is
+     * cut off by the limit). Soft-deleted users are included. The three measures are grouped
+     * by user_id in SQL and added together per user, in one query; the count of users is one more.
+     *
+     * @return array{count: int, limit: int, rows: array<int, array<string, mixed>>}
+     */
+    public function users(ReportRange $range): array
+    {
+        $limit = (int) config('admin.user_list_limit');
+        $bounds = [$range->start(), $range->end()];
+        $grant = LedgerEntryType::Grant->value;
+        $purchase = LedgerEntryType::Purchase->value;
+        $queued = GenerationStatus::Queued->value;
+        $processing = GenerationStatus::Processing->value;
+        $succeeded = GenerationStatus::Succeeded->value;
+        $failed = GenerationStatus::Failed->value;
+        $creditTypes = "'{$grant}', '{$purchase}'";
+        $moneyDay = self::MONEY_DAY;
+
+        $createdWhere = 'created_at >= ? AND created_at < ?';
+        $moneyWhere = "provider_cost_nanodollars IS NOT NULL AND {$moneyDay} >= ? AND {$moneyDay} < ?";
+        $creditWhere = "type IN ({$creditTypes}) AND created_at >= ? AND created_at < ?";
+
+        $rows = DB::select(
+            "SELECT u.id, u.email, u.deleted_at, u.balance_nanodollars, u.held_nanodollars,
+                p.queued, p.processing, p.succeeded, p.failed, p.cost, p.markup, p.revenue, p.granted, p.purchased,
+                CAST(p.revenue AS SIGNED) - CAST(p.cost AS SIGNED) AS margin
+            FROM (
+                SELECT user_id, SUM(queued) AS queued, SUM(processing) AS processing, SUM(succeeded) AS succeeded, SUM(failed) AS failed,
+                    SUM(cost) AS cost, SUM(markup) AS markup, SUM(revenue) AS revenue, SUM(granted) AS granted, SUM(purchased) AS purchased
+                FROM (
+                    SELECT user_id, SUM(status = '{$queued}') AS queued, SUM(status = '{$processing}') AS processing,
+                        SUM(status = '{$succeeded}') AS succeeded, SUM(status = '{$failed}') AS failed,
+                        0 AS cost, 0 AS markup, 0 AS revenue, 0 AS granted, 0 AS purchased
+                    FROM generations WHERE {$createdWhere} GROUP BY user_id
+                    UNION ALL
+                    SELECT user_id, 0, 0, 0, 0,
+                        SUM(provider_cost_nanodollars), SUM(COALESCE(markup_nanodollars, 0)), SUM(COALESCE(charge_nanodollars, 0)), 0, 0
+                    FROM generations WHERE {$moneyWhere} GROUP BY user_id
+                    UNION ALL
+                    SELECT user_id, 0, 0, 0, 0, 0, 0, 0,
+                        SUM(CASE WHEN type = '{$grant}' THEN amount_nanodollars ELSE 0 END),
+                        SUM(CASE WHEN type = '{$purchase}' THEN amount_nanodollars ELSE 0 END)
+                    FROM ledger_entries WHERE {$creditWhere} GROUP BY user_id
+                ) AS parts
+                GROUP BY user_id
+            ) AS p
+            JOIN users AS u ON u.id = p.user_id
+            ORDER BY p.revenue DESC, u.id
+            LIMIT {$limit}",
+            [...$bounds, ...$bounds, ...$bounds],
+        );
+
+        $count = DB::selectOne(
+            "SELECT COUNT(*) AS total FROM (
+                SELECT user_id FROM generations WHERE {$createdWhere}
+                UNION
+                SELECT user_id FROM generations WHERE {$moneyWhere}
+                UNION
+                SELECT user_id FROM ledger_entries WHERE {$creditWhere}
+            ) AS active",
+            [...$bounds, ...$bounds, ...$bounds],
+        );
+
+        return [
+            'count' => (int) ($count->total ?? 0),
+            'limit' => $limit,
+            'rows' => array_values(array_map(fn (stdClass $row): array => [
+                'id' => (int) $row->id,
+                'email' => $row->email,
+                'deleted' => $row->deleted_at !== null,
+                'generations' => [
+                    'queued' => (int) $row->queued,
+                    'processing' => (int) $row->processing,
+                    'succeeded' => (int) $row->succeeded,
+                    'failed' => (int) $row->failed,
+                ],
+                'provider_cost' => Money::formatSigned((int) $row->cost),
+                'revenue' => Money::formatSigned((int) $row->revenue),
+                'margin' => Money::formatSigned((int) $row->margin),
+                'margin_negative' => (int) $row->margin < 0,
+                'credit_granted' => Money::formatSigned((int) $row->granted),
+                'credit_purchased' => Money::formatSigned((int) $row->purchased),
+                'balance' => Money::formatSigned((int) $row->balance_nanodollars),
+                'balance_negative' => (int) $row->balance_nanodollars < 0,
+                'held' => Money::formatSigned((int) $row->held_nanodollars),
+            ], $rows)),
+        ];
+    }
+
+    /**
      * Credit reserved for running generations, now. From the ledger (hold and release
      * entries net out to the open holds), and from the cached figure on the users.
      *

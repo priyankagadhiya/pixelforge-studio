@@ -73,3 +73,25 @@ export type AdminProblems = {
         received_at: string;
     }>;
 };
+
+export type ReportUser = {
+    id: number;
+    email: string;
+    deleted: boolean;
+    generations: ReportRow['generations'];
+    provider_cost: string;
+    revenue: string;
+    margin: string;
+    margin_negative: boolean;
+    credit_granted: string;
+    credit_purchased: string;
+    balance: string;
+    balance_negative: boolean;
+    held: string;
+};
+
+export type ReportUsers = {
+    count: number;
+    limit: number;
+    rows: ReportUser[];
+};

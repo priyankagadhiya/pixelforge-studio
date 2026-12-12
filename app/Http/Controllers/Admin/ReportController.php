@@ -21,6 +21,7 @@ class ReportController extends Controller
                 'to' => $range->to->format('Y-m-d'),
             ],
             ...$report->figures($range),
+            'users' => $report->users($range),
             'open_holds' => $report->openHolds(),
             'problems' => $report->problems(),
             // Calls Pixelforge, so it loads after the page is shown and may fail without breaking it.
