@@ -1,17 +1,17 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/vue-starter-kit",
+    "name": "priyankagadhiya/pixelforge-studio",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
+    "description": "Image generation through the Pixelforge API, billed at provider cost plus 25%.",
     "keywords": [
         "laravel",
-        "framework"
+        "inertia",
+        "vue"
     ],
     "license": "MIT",
     "require": {
         "php": "^8.3",
         "inertiajs/inertia-laravel": "^3.0",
-        "laravel/chisel": "^0.1.0",
         "laravel/fortify": "^1.37.2",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
