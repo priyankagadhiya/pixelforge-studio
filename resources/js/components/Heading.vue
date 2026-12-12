@@ -3,15 +3,22 @@ type Props = {
     title: string;
     description?: string;
     variant?: 'default' | 'small';
+    // No space below: the page's own gap separates the heading from what follows.
+    compact?: boolean;
 };
 
 withDefaults(defineProps<Props>(), {
     variant: 'default',
+    compact: false,
 });
 </script>
 
 <template>
-    <header :class="variant === 'small' ? '' : 'mb-8 space-y-0.5'">
+    <header
+        :class="
+            variant === 'small' ? '' : ['space-y-0.5', compact ? '' : 'mb-8']
+        "
+    >
         <h2
             :class="
                 variant === 'small'

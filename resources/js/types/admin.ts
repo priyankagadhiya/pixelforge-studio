@@ -1,5 +1,6 @@
 export type ReportRow = {
     date: string | null;
+    empty: boolean;
     generations: {
         queued: number;
         processing: number;
@@ -23,6 +24,7 @@ export type ReconciliationPair = {
 
 export type ReconciliationRow = {
     date: string | null;
+    empty: boolean;
     matches: boolean;
     differs: string[];
     cost: ReconciliationPair;

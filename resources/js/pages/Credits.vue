@@ -49,6 +49,7 @@ function when(value: string | null): string {
 
     <div class="mx-auto flex w-full max-w-3xl flex-col gap-8 p-4">
         <Heading
+            compact
             title="Credits"
             description="Your balance and everything that changed it."
         />

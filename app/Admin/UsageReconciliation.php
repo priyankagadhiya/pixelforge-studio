@@ -214,6 +214,8 @@ class UsageReconciliation
 
         return [
             'date' => $date,
+            // Neither side has anything on this day, so the page can fold it away.
+            'empty' => array_sum($theirs) === 0 && array_sum($ours) === 0,
             'matches' => $differs === [],
             'differs' => $differs,
             'cost' => $this->pair($theirs['cost'], $ours['cost'], true),

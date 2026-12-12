@@ -261,9 +261,19 @@ class AdminReport
     private function row(?string $date, array $statuses, ?stdClass $money, array $credit): array
     {
         $margin = (int) ($money->margin ?? 0);
+        $grant = $credit[LedgerEntryType::Grant->value] ?? 0;
+        $purchase = $credit[LedgerEntryType::Purchase->value] ?? 0;
 
         return [
             'date' => $date,
+            // Nothing happened: the page can fold such days away without changing any figure.
+            'empty' => array_sum($statuses) === 0
+                && (int) ($money->cost ?? 0) === 0
+                && (int) ($money->markup ?? 0) === 0
+                && (int) ($money->revenue ?? 0) === 0
+                && $margin === 0
+                && $grant === 0
+                && $purchase === 0,
             'generations' => [
                 'queued' => $statuses[GenerationStatus::Queued->value] ?? 0,
                 'processing' => $statuses[GenerationStatus::Processing->value] ?? 0,
@@ -275,8 +285,8 @@ class AdminReport
             'revenue' => Money::formatSigned((int) ($money->revenue ?? 0)),
             'margin' => Money::formatSigned($margin),
             'margin_negative' => $margin < 0,
-            'credit_granted' => Money::formatSigned($credit[LedgerEntryType::Grant->value] ?? 0),
-            'credit_purchased' => Money::formatSigned($credit[LedgerEntryType::Purchase->value] ?? 0),
+            'credit_granted' => Money::formatSigned($grant),
+            'credit_purchased' => Money::formatSigned($purchase),
         ];
     }
 

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Deferred, Head, router } from '@inertiajs/vue3';
-import { reactive } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
+import ScrollTable from '@/components/ScrollTable.vue';
 import { Button } from '@/components/ui/button';
 import { report } from '@/routes/admin';
 import type {
@@ -27,6 +28,33 @@ defineOptions({
         breadcrumbs: [{ title: 'Admin report', href: report() }],
     },
 });
+
+const showEmptyDays = ref(false);
+const showEmptyReconciliationDays = ref(false);
+
+// Folding away empty days only hides rows; the Total row still covers every day.
+const visibleDays = computed(() =>
+    showEmptyDays.value ? props.days : props.days.filter((day) => !day.empty),
+);
+const hiddenDays = computed(() => props.days.length - visibleDays.value.length);
+
+const reconciliationRows = computed(() => {
+    if (props.reconciliation?.status !== 'ok') {
+        return [];
+    }
+
+    const days = showEmptyReconciliationDays.value
+        ? props.reconciliation.days
+        : props.reconciliation.days.filter((day) => !day.empty);
+
+    return [props.reconciliation.total, ...days];
+});
+const hiddenReconciliationDays = computed(() =>
+    props.reconciliation?.status === 'ok'
+        ? props.reconciliation.days.length -
+          (reconciliationRows.value.length - 1)
+        : 0,
+);
 
 const form = reactive({ from: props.range.from, to: props.range.to });
 
@@ -66,7 +94,7 @@ const problemCards = [
                 @submit.prevent="apply"
             >
                 <label class="text-sm">
-                    From
+                    From (UTC)
                     <input
                         v-model="form.from"
                         type="date"
@@ -75,7 +103,7 @@ const problemCards = [
                     />
                 </label>
                 <label class="text-sm">
-                    To
+                    To (UTC)
                     <input
                         v-model="form.to"
                         type="date"
@@ -230,8 +258,18 @@ const problemCards = [
         </section>
 
         <section class="space-y-3">
-            <h2 class="text-lg font-medium">Per day</h2>
-            <div class="overflow-x-auto rounded-lg border">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg font-medium">Per day</h2>
+                <label class="flex items-center gap-2 text-sm">
+                    <input
+                        v-model="showEmptyDays"
+                        type="checkbox"
+                        data-test="toggle-empty-days"
+                    />
+                    Show empty days
+                </label>
+            </div>
+            <ScrollTable>
                 <table class="w-full text-sm tabular-nums" data-test="days">
                     <thead class="bg-muted/50 text-left">
                         <tr>
@@ -253,7 +291,7 @@ const problemCards = [
                             class="border-t bg-muted/30 font-medium"
                             data-test="total-row"
                         >
-                            <td class="p-2">Total</td>
+                            <td class="p-2 whitespace-nowrap">Total</td>
                             <td class="p-2">{{ total.generations.queued }}</td>
                             <td class="p-2">
                                 {{ total.generations.processing }}
@@ -286,12 +324,14 @@ const problemCards = [
                             <td class="p-2">{{ total.credit_purchased }}</td>
                         </tr>
                         <tr
-                            v-for="day in days"
+                            v-for="day in visibleDays"
                             :key="day.date ?? ''"
                             class="border-t"
                             data-test="day-row"
                         >
-                            <td class="p-2">{{ day.date }}</td>
+                            <td class="p-2 whitespace-nowrap">
+                                {{ day.date }}
+                            </td>
                             <td class="p-2">{{ day.generations.queued }}</td>
                             <td class="p-2">
                                 {{ day.generations.processing }}
@@ -318,7 +358,15 @@ const problemCards = [
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </ScrollTable>
+            <p
+                v-if="hiddenDays > 0"
+                class="text-xs text-muted-foreground"
+                data-test="hidden-days"
+            >
+                {{ hiddenDays }} empty day(s) hidden. The Total row includes
+                every day.
+            </p>
             <p class="text-xs text-muted-foreground">
                 Counts by the day created. Cost, markup, revenue and margin by
                 the day charged (completed, for an unbilled loss). Credit by the
@@ -354,7 +402,7 @@ const problemCards = [
             >
                 No activity in this range.
             </p>
-            <div v-else class="overflow-x-auto rounded-lg border">
+            <ScrollTable v-else>
                 <table class="w-full text-sm tabular-nums">
                     <thead class="bg-muted/50 text-left">
                         <tr>
@@ -423,7 +471,7 @@ const problemCards = [
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </ScrollTable>
             <p class="text-xs text-muted-foreground">
                 Same day rules as the table above. Balance and held are the
                 current figures, not for the range.
@@ -477,7 +525,15 @@ const problemCards = [
                                 }}
                             </Badge>
                         </p>
-                        <div class="overflow-x-auto rounded-lg border">
+                        <label class="flex items-center gap-2 text-sm">
+                            <input
+                                v-model="showEmptyReconciliationDays"
+                                type="checkbox"
+                                data-test="toggle-empty-reconciliation-days"
+                            />
+                            Show empty days
+                        </label>
+                        <ScrollTable>
                             <table
                                 class="w-full text-sm tabular-nums"
                                 data-test="reconciliation-days"
@@ -498,10 +554,7 @@ const problemCards = [
                                 </thead>
                                 <tbody>
                                     <tr
-                                        v-for="row in [
-                                            reconciliation.total,
-                                            ...reconciliation.days,
-                                        ]"
+                                        v-for="row in reconciliationRows"
                                         :key="row.date ?? 'total'"
                                         class="border-t"
                                         :class="[
@@ -515,7 +568,7 @@ const problemCards = [
                                         data-test="reconciliation-row"
                                         :data-matches="row.matches"
                                     >
-                                        <td class="p-2">
+                                        <td class="p-2 whitespace-nowrap">
                                             {{ row.date ?? 'Total' }}
                                         </td>
                                         <td class="p-2">
@@ -548,7 +601,15 @@ const problemCards = [
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </ScrollTable>
+                        <p
+                            v-if="hiddenReconciliationDays > 0"
+                            class="text-xs text-muted-foreground"
+                            data-test="hidden-reconciliation-days"
+                        >
+                            {{ hiddenReconciliationDays }} empty day(s) hidden.
+                            Days that differ are never hidden.
+                        </p>
                     </template>
                 </template>
             </Deferred>

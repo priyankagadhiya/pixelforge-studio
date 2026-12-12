@@ -131,6 +131,24 @@ describe('comparing', function () {
             ->and($result['days'][0]['cost']['difference'])->toBe('$0.00');
     });
 
+    it('marks only the days with nothing on either side as empty', function () {
+        $generation = Generation::factory()->succeeded()->create();
+        $elsewhere = now()->subDays(2)->format('Y-m-d');
+        Http::fake(['*/usage*' => Http::response(usageBody([
+            now()->format('Y-m-d') => usageOf($generation),
+            $elsewhere => [1, 10, 0, 100, 0, 4_000_000],
+        ]))]);
+
+        $result = reconciliation();
+        $days = collect($result['days'])->keyBy('date');
+
+        expect($days[now()->format('Y-m-d')]['empty'])->toBeFalse()
+            ->and($days[$elsewhere]['empty'])->toBeFalse()
+            ->and($days[$elsewhere]['matches'])->toBeFalse()
+            ->and($days[now()->subDay()->format('Y-m-d')]['empty'])->toBeTrue()
+            ->and($result['total']['empty'])->toBeFalse();
+    });
+
     it('flags a difference as Pixelforge minus ours, with the amounts', function () {
         $generation = Generation::factory()->succeeded()->create();
         $theirs = usageOf($generation);

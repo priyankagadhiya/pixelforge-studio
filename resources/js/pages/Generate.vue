@@ -148,6 +148,7 @@ watch(
 
     <div class="mx-auto flex w-full max-w-3xl flex-col gap-8 p-4">
         <Heading
+            compact
             title="Generate an image"
             description="Describe what you want to see. You are only charged for images that are created."
         />

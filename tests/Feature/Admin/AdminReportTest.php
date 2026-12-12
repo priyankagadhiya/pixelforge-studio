@@ -87,6 +87,39 @@ describe('totals', function () {
             ->where('total.generations.succeeded', 2));
     });
 
+    it('marks the days with nothing in them as empty, and no other', function () {
+        Generation::factory()->succeeded()->create();
+
+        test()->actingAs($this->admin)->get(route('admin.report'))->assertInertia(fn (Assert $page) => $page
+            ->where('days.0.empty', false)
+            ->where('days.1.empty', true)
+            ->where('days.29.empty', true)
+            ->where('total.empty', false));
+    });
+
+    it('does not call a day empty that only has credit', function () {
+        $user = User::factory()->create();
+        moveCredit($user, 'grant', now()->subDays(3));
+
+        test()->actingAs($this->admin)->get(route('admin.report'))->assertInertia(fn (Assert $page) => $page
+            ->where('days.3.empty', false)
+            ->where('days.2.empty', true));
+    });
+
+    it('keeps the totals the same whichever days are empty', function () {
+        $generation = Generation::factory()->succeeded()->create();
+        $stamp = now()->subDays(10);
+        setDates($generation, ['created_at' => $stamp, 'charged_at' => $stamp, 'completed_at' => $stamp]);
+
+        test()->actingAs($this->admin)->get(route('admin.report'))->assertInertia(function (Assert $page) use ($generation) {
+            $rows = $page->toArray()['props']['days'];
+            $page->where('total.revenue', Money::ofNanodollars((int) $generation->charge_nanodollars)->format());
+
+            expect(sumColumn(array_filter($rows, fn (array $row): bool => ! $row['empty']), 'revenue'))
+                ->toBe(sumColumn($rows, 'revenue'));
+        });
+    });
+
     it('leaves out what is outside the range', function () {
         $old = Generation::factory()->succeeded()->create();
         $stamp = now()->subDays(40);
