@@ -36,7 +36,7 @@ class RegistrationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $response->assertRedirect(route('generations.create', absolute: false));
     }
 
     public function test_a_newly_registered_user_can_open_the_generate_page_straight_away()

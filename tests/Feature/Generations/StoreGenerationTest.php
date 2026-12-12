@@ -27,10 +27,10 @@ function validSubmission(array $overrides = []): array
 
 it('queues a generation and dispatches the submit job', function () {
     $response = $this->actingAs($this->user)
-        ->from(route('dashboard'))
+        ->from(route('generations.create'))
         ->post(route('generations.store'), validSubmission());
 
-    $response->assertRedirect(route('dashboard'))->assertSessionHasNoErrors();
+    $response->assertRedirect(route('generations.create'))->assertSessionHasNoErrors();
 
     $generation = Generation::sole();
 
