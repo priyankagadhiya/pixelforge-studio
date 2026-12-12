@@ -69,7 +69,7 @@ class Generation extends Model
     protected $attributes = [
         'status' => 'queued',
         'size' => '1024x1024',
-        'quality' => 'medium',
+        'quality' => 'low',
         'reference_images' => '[]',
         'metadata' => '[]',
     ];

@@ -235,9 +235,10 @@ describe('blocking at submit', function () {
 
     it('refuses a submit from someone with no credit and says why', function () {
         $user = User::factory()->withoutCredit()->create();
+        // No quality given, so the default (low) is what is priced: $0.029.
 
         test()->actingAs($user)->post(route('generations.store'), ['prompt' => 'x'])
-            ->assertSessionHasErrors(['credit' => 'Not enough credit: this generation can cost up to $0.0934375 and you have $0.00 available.']);
+            ->assertSessionHasErrors(['credit' => 'Not enough credit: this generation can cost up to $0.029 and you have $0.00 available.']);
     });
 });
 

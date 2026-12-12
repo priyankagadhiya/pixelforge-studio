@@ -37,7 +37,7 @@ it('renders the generate page with the form options', function () {
             ->where('options.sizes', ['1024x1024', '1536x1024', '1024x1536'])
             ->where('options.qualities', ['low', 'medium', 'high'])
             ->where('options.default_size', '1024x1024')
-            ->where('options.default_quality', 'medium')
+            ->where('options.default_quality', 'low')
             ->where('options.prompt_max_length', 4000)
             ->where('options.reference_images_max', 4)
             ->where('options.reference_image_max_length', 2048)

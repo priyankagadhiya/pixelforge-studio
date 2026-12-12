@@ -11,6 +11,7 @@ use App\Services\Pixelforge\Enums\GenerationStatus;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 describe('status transitions', function () {
     it('applies every allowed transition and persists it', function (GenerationStatus $from, GenerationStatus $to) {
@@ -299,10 +300,17 @@ describe('casts', function () {
 
         expect($generation?->status)->toBe(GenerationStatus::Queued)
             ->and($generation?->size)->toBe(GenerationSize::Square)
-            ->and($generation?->quality)->toBe(GenerationQuality::Medium)
+            ->and($generation?->quality)->toBe(GenerationQuality::Low)
             ->and($generation?->reference_images)->toBe([])
             ->and($generation?->metadata)->toBe([]);
     });
+});
+
+it('defaults quality to low in the database as well as in the model', function () {
+    $column = collect(Schema::getColumns('generations'))->firstWhere('name', 'quality');
+
+    expect(trim((string) $column['default'], "'"))->toBe('low')
+        ->and((new Generation)->quality)->toBe(GenerationQuality::Low);
 });
 
 it('stores the provider image URL, its expiry and the permanent copy', function () {

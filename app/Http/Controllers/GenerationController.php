@@ -37,7 +37,7 @@ class GenerationController extends Controller
                 'sizes' => array_column(GenerationSize::cases(), 'value'),
                 'qualities' => array_column(GenerationQuality::cases(), 'value'),
                 'default_size' => GenerationSize::Square->value,
-                'default_quality' => GenerationQuality::Medium->value,
+                'default_quality' => GenerationQuality::Low->value,
                 'prompt_max_length' => StoreGenerationRequest::PROMPT_MAX_LENGTH,
                 'reference_images_max' => StoreGenerationRequest::REFERENCE_IMAGES_MAX,
                 'reference_image_max_length' => StoreGenerationRequest::REFERENCE_IMAGE_MAX_LENGTH,
@@ -122,7 +122,7 @@ class GenerationController extends Controller
         // Same defaults as the model, so the estimate is for what will really be sent.
         $estimate = $estimates->charge(
             GenerationSize::tryFrom((string) ($fields['size'] ?? '')) ?? GenerationSize::Square,
-            GenerationQuality::tryFrom((string) ($fields['quality'] ?? '')) ?? GenerationQuality::Medium,
+            GenerationQuality::tryFrom((string) ($fields['quality'] ?? '')) ?? GenerationQuality::Low,
             count($fields['reference_images'] ?? []),
         );
 

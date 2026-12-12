@@ -55,7 +55,7 @@ it('applies the documented defaults when size and quality are left out', functio
     $generation = Generation::sole();
 
     expect($generation->size)->toBe(GenerationSize::Square)
-        ->and($generation->quality)->toBe(GenerationQuality::Medium)
+        ->and($generation->quality)->toBe(GenerationQuality::Low)
         ->and($generation->reference_images)->toBe([]);
 });
 
