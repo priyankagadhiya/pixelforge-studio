@@ -100,8 +100,10 @@ it('does not use a ?: fallback after a single env() call', function () {
 });
 
 it('leaves the environment as it found it', function () {
+    // A .env may or may not define the key, so compare with what was there before.
+    $before = [$_ENV['BILLING_STARTING_BALANCE'] ?? null, $_SERVER['BILLING_STARTING_BALANCE'] ?? null, getenv('BILLING_STARTING_BALANCE')];
+
     configFileWith('billing', 'BILLING_STARTING_BALANCE', '9.99');
 
-    expect($_ENV['BILLING_STARTING_BALANCE'] ?? null)->toBeNull()
-        ->and(getenv('BILLING_STARTING_BALANCE'))->toBeFalse();
+    expect([$_ENV['BILLING_STARTING_BALANCE'] ?? null, $_SERVER['BILLING_STARTING_BALANCE'] ?? null, getenv('BILLING_STARTING_BALANCE')])->toBe($before);
 });

@@ -29,6 +29,9 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <env name="PIXELFORGE_API_KEY" value="test-api-key" force="true"/>
+        <env name="PIXELFORGE_WEBHOOK_SECRET" value="test-webhook-secret" force="true"/>
+        <env name="PIXELFORGE_BASE_URL" value="https://pixelforge.test/v1" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
